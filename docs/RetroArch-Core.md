@@ -10,6 +10,8 @@ RetroArch, loading content, supported features, and controls.
 | Windows | x86_64 | ✅ | ✅ |
 | macOS | x86_64, aarch64 | ✅ | ✅ |
 | Linux | x86_64, aarch64 | ✅ | ✅ |
+| Switch 1 | aarch64 (libnx) | — | ✅ (see [Switch Libretro Core](Switch-Libretro-Core.md)) |
+| Switch 2 | aarch64 (libounce) | — | ✅ (see [Switch Libretro Core](Switch-Libretro-Core.md)) |
 
 ## Installation
 
