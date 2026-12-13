@@ -9,14 +9,14 @@ use std::sync::{Arc, Mutex};
 use anyhow::{bail, Context, Result};
 use clap::Parser;
 use coolbaremu_core::{
-    decode_machine, encode_machine, load_orientation_overrides, CbeArchive, CoolbarMachine,
-    DisplayOrientation, AUDIO_SAMPLE_RATE, DEFAULT_INSTRUCTION_LIMIT, GUEST_FRAME_RATE,
-    SERIALIZED_SIZE,
+    decode_machine, encode_machine, load_orientation_overrides,
+    virtual_keypad::{self, KeypadHold, Layout},
+    CbeArchive, CoolbarMachine, DisplayOrientation, AUDIO_SAMPLE_RATE, DEFAULT_INSTRUCTION_LIMIT,
+    GUEST_FRAME_RATE, SERIALIZED_SIZE,
 };
 use log::{info, warn};
 use minifb::{Key, WindowOptions};
 use standalone::gamepad::GamepadMapper;
-use standalone::gamepad_overlay::GamepadOverlay;
 use standalone::input::{KeyboardMapper, RemapSpec};
 use standalone::scaler::{DisplayScaler, ScaleFilter};
 use standalone::window_backend::{create_window, WindowBackendArg};
@@ -134,9 +134,9 @@ struct Cli {
     #[arg(long = "remap", value_name = "GUEST_KEY:KEY")]
     remappings: Vec<RemapSpec>,
 
-    /// Show a virtual gamepad overlay over the game frame.
+    /// Show an interactive phone keypad below the game screen.
     #[arg(long)]
-    show_gamepad: bool,
+    virtual_keypad: bool,
 
     /// Disable physical gamepad input (keyboard remains available).
     #[arg(long)]
@@ -249,6 +249,7 @@ fn main() -> Result<()> {
             boot_result.err(),
             cli.screenshot_frames,
             cli.instruction_limit,
+            cli.virtual_keypad,
             path,
         )?;
         write_save_state(&machine, &archive, cli.save_state.as_deref())?;
@@ -276,16 +277,21 @@ fn main() -> Result<()> {
         .unwrap_or("CBE Game");
     let title = format!("CoolbarEmu - {game_name}");
     let (display_width, display_height) = machine.display_size();
-    let (window_width, window_height) =
-        resolve_window_size(display_width, display_height, cli.scale);
     let mut presented_size = (display_width, display_height);
+    let canvas_height = if cli.virtual_keypad {
+        Layout::canvas_height(display_width, display_height)
+    } else {
+        display_height
+    };
+    let (window_width, window_height) =
+        resolve_window_size(display_width, canvas_height, cli.scale);
     let window_options = WindowOptions {
         resize: !cli.fullscreen,
         borderless: cli.fullscreen,
         scale_mode: minifb::ScaleMode::Stretch,
         ..WindowOptions::default()
     };
-    info!("Presenting {display_width}x{display_height} in a {window_width}x{window_height} window ({}x scale)", cli.scale);
+    info!("Presenting {display_width}x{canvas_height} in a {window_width}x{window_height} window ({}x scale)", cli.scale);
     let mut window = create_window(
         cli.window_backend,
         &title,
@@ -307,11 +313,17 @@ fn main() -> Result<()> {
     let mut display_scaler = DisplayScaler::new(cli.filter);
     let keyboard = KeyboardMapper::new(&cli.remappings);
     let mut gamepad = GamepadMapper::new(!cli.no_gamepad);
+    let mut virtual_hold = KeypadHold::default();
     while window.is_open() && !window.is_key_down(Key::Escape) {
         keyboard.apply(&window, &mut machine);
         gamepad.hold_pressed(&mut machine);
         if let Some((mouse_x, mouse_y)) = window.get_mouse_pos(minifb::MouseMode::Clamp) {
             let (display_width, display_height) = machine.display_size();
+            let canvas_height = if cli.virtual_keypad {
+                Layout::canvas_height(display_width, display_height)
+            } else {
+                display_height
+            };
             let (live_width, live_height) = window.get_size();
             let (x, y) = window_point_to_display(
                 mouse_x,
@@ -319,11 +331,37 @@ fn main() -> Result<()> {
                 live_width,
                 live_height,
                 display_width,
-                display_height,
+                canvas_height,
             );
-            let (x, y) = machine.display_to_framebuffer(x, y);
             let down = window.get_mouse_down(minifb::MouseButton::Left);
-            machine.set_pointer(x, y, down);
+            let key = if cli.virtual_keypad && y >= display_height as i32 {
+                Layout::new(display_width, display_height)
+                    .button_at(x, y)
+                    .map(|button| button.key)
+            } else {
+                None
+            };
+            let target = if down { key } else { None };
+            let transition = virtual_hold.update(target);
+            if let Some(key) = transition.release {
+                machine.set_key(key, false);
+            }
+            if let Some(key) = transition.press {
+                machine.set_key(key, true);
+            }
+            if cli.virtual_keypad && y >= display_height as i32 {
+                // Anything in the dock, including gaps between buttons, must
+                // not leak through as a guest touch.
+                machine.set_pointer(0, 0, false);
+            } else {
+                let (frame_x, frame_y) = machine.display_to_framebuffer(x, y);
+                machine.set_pointer(frame_x, frame_y, down);
+            }
+        } else {
+            if let Some(key) = virtual_hold.clear() {
+                machine.set_key(key, false);
+            }
+            machine.set_pointer(0, 0, false);
         }
         if window.is_key_pressed(Key::R, minifb::KeyRepeat::No) {
             if let Some(audio) = &audio_output {
@@ -342,15 +380,25 @@ fn main() -> Result<()> {
             audio.push(machine.take_audio_samples((AUDIO_SAMPLE_RATE / GUEST_FRAME_RATE) as usize));
         }
         let (display_width, display_height) = machine.display_size();
+        let canvas_height = if cli.virtual_keypad {
+            Layout::canvas_height(display_width, display_height)
+        } else {
+            display_height
+        };
         if (display_width, display_height) != presented_size {
+            let previous_canvas_height = if cli.virtual_keypad {
+                Layout::canvas_height(presented_size.0, presented_size.1)
+            } else {
+                presented_size.1
+            };
             // minifb has no resize API. Recreate only an automatically sized
             // window, preserving its position and any manual size choice.
             if !cli.fullscreen
                 && window.get_size()
-                    == resolve_window_size(presented_size.0, presented_size.1, cli.scale)
+                    == resolve_window_size(presented_size.0, previous_canvas_height, cli.scale)
             {
                 let position = window.get_position();
-                let (width, height) = resolve_window_size(display_width, display_height, cli.scale);
+                let (width, height) = resolve_window_size(display_width, canvas_height, cli.scale);
                 window = create_window(cli.window_backend, &title, width, height, window_options)?;
                 window.set_position(position.0, position.1);
                 window.set_target_fps(GUEST_FRAME_RATE as usize);
@@ -358,10 +406,12 @@ fn main() -> Result<()> {
             presented_size = (display_width, display_height);
         }
         let mut pixels = machine.frame_pixels();
-        if cli.show_gamepad {
-            GamepadOverlay::draw(
+        if cli.virtual_keypad {
+            pixels.resize(display_width as usize * canvas_height as usize, 0x0010_161C);
+            virtual_keypad::draw(
                 &mut pixels,
                 display_width,
+                canvas_height,
                 display_height,
                 machine.held_keys(),
             );
@@ -370,7 +420,7 @@ fn main() -> Result<()> {
         let buffer = display_scaler.render(
             &pixels,
             display_width,
-            display_height,
+            canvas_height,
             window_width,
             window_height,
         );
@@ -485,6 +535,7 @@ fn capture_screenshot(
     mut stopped_error: Option<anyhow::Error>,
     frames: u32,
     instruction_limit: u64,
+    virtual_keypad: bool,
     path: &Path,
 ) -> Result<()> {
     if stopped_error.is_none() {
@@ -501,7 +552,22 @@ fn capture_screenshot(
     }
 
     let (display_width, display_height) = machine.display_size();
-    let pixels = machine.frame_pixels();
+    let mut pixels = machine.frame_pixels();
+    let canvas_height = if virtual_keypad {
+        Layout::canvas_height(display_width, display_height)
+    } else {
+        display_height
+    };
+    if virtual_keypad {
+        pixels.resize(display_width as usize * canvas_height as usize, 0x0010_161C);
+        virtual_keypad::draw(
+            &mut pixels,
+            display_width,
+            canvas_height,
+            display_height,
+            machine.held_keys(),
+        );
+    }
     let colors = pixels
         .iter()
         .copied()
@@ -522,7 +588,7 @@ fn capture_screenshot(
         path,
         &rgb,
         display_width,
-        display_height,
+        canvas_height,
         image::ColorType::Rgb8,
     )
     .with_context(|| format!("failed to save screenshot: {}", path.display()))?;
@@ -636,6 +702,15 @@ mod tests {
 
         let cli = Cli::try_parse_from(["coolbaremu", "game.CBE", "--no-gamepad"]).unwrap();
         assert!(cli.no_gamepad);
+    }
+
+    #[test]
+    fn virtual_keypad_flag_is_parsed() {
+        let defaults = Cli::try_parse_from(["coolbaremu", "game.CBE"]).unwrap();
+        assert!(!defaults.virtual_keypad);
+
+        let cli = Cli::try_parse_from(["coolbaremu", "game.CBE", "--virtual-keypad"]).unwrap();
+        assert!(cli.virtual_keypad);
     }
 
     #[test]

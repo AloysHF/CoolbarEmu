@@ -143,8 +143,8 @@
     },
     "features.frontend": { zh: "桌面体验", en: "Desktop Experience" },
     "features.frontendDesc": {
-      zh: "4 种缩放滤镜、按键重映射、虚拟手柄 overlay、全屏/音量/headless。",
-      en: "Four scaling filters, key remapping, a virtual gamepad overlay, and fullscreen/volume/headless options.",
+      zh: "4 种缩放滤镜、按键重映射、可点击虚拟键盘、全屏/音量/headless。",
+      en: "Four scaling filters, key remapping, a clickable virtual keypad, and fullscreen/volume/headless options.",
     },
     "features.libretro": { zh: "RetroArch 核心", en: "RetroArch Core" },
     "features.libretroDesc": {

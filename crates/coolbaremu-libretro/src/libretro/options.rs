@@ -10,6 +10,7 @@ use std::ptr;
 /// Option keys exposed to the frontend.
 pub const OPTION_VOLUME: &CStr = c"coolbaremu_volume";
 pub const OPTION_TOUCH_INPUT: &CStr = c"coolbaremu_touch_input";
+pub const OPTION_VIRTUAL_KEYPAD: &CStr = c"coolbaremu_virtual_keypad";
 pub const OPTION_DEBUG_LOGGING: &CStr = c"coolbaremu_debug_logging";
 pub const OPTION_AUTO_BGM: &CStr = c"coolbaremu_auto_bgm";
 pub const OPTION_SCREEN_ORIENTATION: &CStr = c"coolbaremu_screen_orientation";
@@ -19,6 +20,7 @@ pub const OPTION_SCREEN_ORIENTATION: &CStr = c"coolbaremu_screen_orientation";
 pub struct CoreOptions {
     pub volume: u32,
     pub touch_input: bool,
+    pub virtual_keypad: bool,
     pub debug_logging: bool,
     pub auto_bgm: bool,
     pub orientation: DisplayOrientation,
@@ -29,6 +31,7 @@ impl Default for CoreOptions {
         Self {
             volume: 100,
             touch_input: true,
+            virtual_keypad: false,
             debug_logging: false,
             auto_bgm: false,
             orientation: DisplayOrientation::Auto,
@@ -52,7 +55,7 @@ pub fn set_core_options() {
 }
 
 /// The option list advertised to the frontend, terminated by a null entry.
-fn core_option_variables() -> [retro_variable; 6] {
+fn core_option_variables() -> [retro_variable; 7] {
     [
         retro_variable {
             key: OPTION_VOLUME.as_ptr(),
@@ -61,6 +64,10 @@ fn core_option_variables() -> [retro_variable; 6] {
         retro_variable {
             key: OPTION_TOUCH_INPUT.as_ptr(),
             value: c"Touch/Pointer Input; enabled|disabled".as_ptr(),
+        },
+        retro_variable {
+            key: OPTION_VIRTUAL_KEYPAD.as_ptr(),
+            value: c"Virtual Phone Keypad; disabled|enabled".as_ptr(),
         },
         retro_variable {
             key: OPTION_DEBUG_LOGGING.as_ptr(),
@@ -129,6 +136,13 @@ pub fn read_core_options(mut get: impl FnMut(&CStr) -> Option<String>) -> CoreOp
             options.touch_input = true;
         } else if touch == "disabled" {
             options.touch_input = false;
+        }
+    }
+    if let Some(keypad) = get(OPTION_VIRTUAL_KEYPAD) {
+        if keypad == "enabled" {
+            options.virtual_keypad = true;
+        } else if keypad == "disabled" {
+            options.virtual_keypad = false;
         }
     }
     if let Some(debug) = get(OPTION_DEBUG_LOGGING) {
@@ -200,6 +214,7 @@ mod tests {
         let options = read_core_options(fake_get(&[
             (OPTION_VOLUME, "70"),
             (OPTION_TOUCH_INPUT, "disabled"),
+            (OPTION_VIRTUAL_KEYPAD, "enabled"),
             (OPTION_DEBUG_LOGGING, "enabled"),
             (OPTION_AUTO_BGM, "enabled"),
             (OPTION_SCREEN_ORIENTATION, "landscape"),
@@ -209,6 +224,7 @@ mod tests {
             CoreOptions {
                 volume: 70,
                 touch_input: false,
+                virtual_keypad: true,
                 debug_logging: true,
                 auto_bgm: true,
                 orientation: DisplayOrientation::Landscape,
@@ -251,6 +267,7 @@ mod tests {
         let cases = [
             (OPTION_VOLUME, "100"),
             (OPTION_TOUCH_INPUT, "enabled"),
+            (OPTION_VIRTUAL_KEYPAD, "disabled"),
             (OPTION_DEBUG_LOGGING, "disabled"),
             (OPTION_AUTO_BGM, "disabled"),
             (OPTION_SCREEN_ORIENTATION, "auto"),

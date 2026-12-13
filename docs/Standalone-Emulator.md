@@ -1,8 +1,8 @@
 # Standalone Emulator
 
 This guide covers installing and running the standalone `coolbaremu` binary,
-loading games, keyboard/mouse and physical gamepad controls, the debug key
-overlay, headless mode, and all command-line options.
+loading games, keyboard/mouse and physical gamepad controls, the virtual
+phone keypad, headless mode, and all command-line options.
 
 ## Supported Platforms
 
@@ -42,7 +42,7 @@ coolbaremu [OPTIONS] <GAME_PATH>
 | `--orientation <ORIENTATION>` | `auto` \| `landscape` \| `portrait` | `auto` | Present the game in landscape or portrait. `auto` uses the built-in landscape-game profile; explicit values override it. |
 | `--system-dir <DIR>` | path | `system` | System directory scanned for `coolbaremu/coolbaremu_orientation.csv` (see [Screen orientation](#screen-orientation)). |
 | `--remap <GUEST_KEY:KEY>` | `GUEST_KEY:KEY` | — | Remap a guest key to a host key. Repeatable. |
-| `--show-gamepad` | flag | off | Draw the debug key-state overlay over the game frame (see [Virtual Gamepad Overlay](#virtual-gamepad-overlay)). |
+| `--virtual-keypad` | flag | off | Show an interactive phone keypad below the game screen (see [Virtual Keypad](#virtual-keypad)). |
 | `--no-gamepad` | flag | off | Disable physical gamepad input (keyboard remains available). |
 | `--fullscreen` | flag | off | Run in borderless fullscreen. |
 | `--window-backend <BACKEND>` | `auto` \| `x11` \| `wayland` | `auto` | Window backend on Linux/BSD (see [Window backend](#window-backend)). Ignored on Windows and macOS. |
@@ -149,24 +149,43 @@ sends nothing (the star key is L2 alone).
 # Keyboard only
 coolbaremu path/to/game.CBE --no-gamepad
 
-# Visualize the merged keyboard + gamepad mask
-coolbaremu path/to/game.CBE --show-gamepad
+# Show the clickable phone keypad below the game
+coolbaremu path/to/game.CBE --virtual-keypad
 ```
 
-## Virtual Gamepad Overlay
+## Virtual Keypad
 
-`--show-gamepad` draws a translucent control dock along the bottom edge of the
-frame in a standard gamepad layout: the top row is the numeric keypad (0–9);
-the bottom row has the large D-pad on the left, OK in the middle like a Start
-button, and Q/E/`*`/`#` as a face-button diamond on the right. Held keys fill
-with a per-group accent (cyan D-pad, green OK, orange face keys, yellow
-digits) while the game view above stays visible through the semi-transparent
-panel. The overlay is rendered at native resolution before scaling, so it
-stays crisp at any window size.
+`--virtual-keypad` grows the window downwards and draws a phone-shaped 3×7
+keypad below the guest screen. The game view keeps its native size and stays
+clickable as touch input; the dock is a separate band underneath it. The
+keypad replaces the earlier read-only gamepad overlay.
 
-The overlay is **read-only**: it visualizes the merged keyboard + gamepad
-key mask for debugging and does not accept clicks or touches. Use it to
-verify key mappings and to watch what the guest receives while playing.
+The grid covers every guest key the Coolbar ABI defines:
+
+| Row | Left | Middle | Right |
+| --- | --- | --- | --- |
+| 1 | `L` (left soft key, guest 12) | `^` (up, 17) | `R` (right soft key, 13) |
+| 2 | `<` (left, 15) | `OK` (14) | `>` (right, 16) |
+| 3 | — | wide `v` bar (down, 18) | — |
+| 4 | `1` | `2` | `3` |
+| 5 | `4` | `5` | `6` |
+| 6 | `7` | `8` | `9` |
+| 7 | `*` (19) | `0` | `#` (20) |
+
+The guest has no call or hang-up key codes, so row 3 is one full-width down
+button rather than two dead keys. Pressing a button calls the same guest key
+path as the keyboard; holding it keeps the key down, dragging to another
+button releases the first and presses the second, and releasing the mouse
+releases the key. Clicks inside the dock are consumed by the keypad and are
+never forwarded as guest touches.
+
+Held buttons use a per-group accent (orange soft keys, cyan directions,
+green OK, yellow digits, violet `*`/`#`). The dock is rendered at native
+resolution before scaling, so it stays crisp at any window size and is
+included in `--screenshot` output.
+
+The keypad is off by default and is independent of `--no-gamepad`; keyboard
+and physical gamepad input keep working while it is open.
 
 ## Headless Mode
 
@@ -345,8 +364,8 @@ coolbaremu path/to/game.CBE
 # 2x integer window scale
 coolbaremu path/to/game.CBE --scale 2
 
-# Fullscreen with the xbrz filter and gamepad overlay
-coolbaremu path/to/game.CBE --fullscreen --filter xbrz --show-gamepad
+# Fullscreen with the xbrz filter and virtual keypad
+coolbaremu path/to/game.CBE --fullscreen --filter xbrz --virtual-keypad
 
 # Take a screenshot and exit
 coolbaremu path/to/game.CBE --screenshot shot.png --screenshot-frames 120
