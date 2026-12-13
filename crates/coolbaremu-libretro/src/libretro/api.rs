@@ -852,23 +852,29 @@ fn keyboard_key_states(is_pressed: impl Fn(u32) -> bool) -> [(u8, bool); 21] {
 
 /// Map RetroPad buttons and the keyboard to phone keypad ABI key codes.
 ///
-/// Keyboard and pad combine as a logical OR per key, matching the standalone
-/// frontend's keyboard-plus-gamepad behavior. Digits 0-9 are keyboard-only.
+/// Keyboard, pad and the on-screen keypad combine into one bitmask that is
+/// written once per frame. Writing them as separate passes would flip a key
+/// twice per frame — the keyboard pass releases every key it does not see, so
+/// a held on-screen button would be released and pressed again on each frame,
+/// and the guest would treat one tap as a new press every frame. Digits 0-9 are
+/// keyboard-only.
 fn update_phone_keys(emulator: &mut Emulator) {
     let joypad = |id: u32| callbacks::input_state(0, RETRO_DEVICE_JOYPAD, 0, id) != 0;
     let analog = |index: u32, id: u32| callbacks::input_state(0, RETRO_DEVICE_ANALOG, index, id);
     let pad = retro_pad_key_states(joypad, analog);
     let keyboard =
         keyboard_key_states(|key| callbacks::input_state(0, RETRO_DEVICE_KEYBOARD, 0, key) != 0);
+    let mut keys = 0u32;
     for (key, pressed) in keyboard {
-        let key_held = pad.iter().any(|(code, down)| *code == key && *down);
-        emulator.machine.set_key(key, pressed || key_held);
+        let pad_held = pad.iter().any(|(code, down)| *code == key && *down);
+        if pressed || pad_held {
+            keys |= 1u32 << key;
+        }
     }
-    // The keypad is a third OR source and must be applied after the keyboard
-    // pass, which writes every key (including releases) each frame.
     if let Some(key) = emulator.keypad.held() {
-        emulator.machine.set_key(key, true);
+        keys |= 1u32 << key;
     }
+    emulator.machine.set_key_bits(keys);
 }
 
 /// Map RetroArch pointer coordinates (-0x7fff..0x7fff) to the displayed screen.
@@ -908,7 +914,7 @@ fn update_pointer(emulator: &mut Emulator) {
     } else {
         None
     };
-    emulator.keypad.update(key);
+    emulator.keypad.set(key);
 
     if key.is_some() {
         // A keypad press must not leak through as a guest touch.

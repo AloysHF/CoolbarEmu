@@ -315,8 +315,7 @@ fn main() -> Result<()> {
     let mut gamepad = GamepadMapper::new(!cli.no_gamepad);
     let mut virtual_hold = KeypadHold::default();
     while window.is_open() && !window.is_key_down(Key::Escape) {
-        keyboard.apply(&window, &mut machine);
-        gamepad.hold_pressed(&mut machine);
+        let mut keys = keyboard.bits(&window) | gamepad.bits();
         if let Some((mouse_x, mouse_y)) = window.get_mouse_pos(minifb::MouseMode::Clamp) {
             let (display_width, display_height) = machine.display_size();
             let canvas_height = if cli.virtual_keypad {
@@ -342,13 +341,7 @@ fn main() -> Result<()> {
                 None
             };
             let target = if down { key } else { None };
-            let transition = virtual_hold.update(target);
-            if let Some(key) = transition.release {
-                machine.set_key(key, false);
-            }
-            if let Some(key) = transition.press {
-                machine.set_key(key, true);
-            }
+            virtual_hold.set(target);
             if cli.virtual_keypad && y >= display_height as i32 {
                 // Anything in the dock, including gaps between buttons, must
                 // not leak through as a guest touch.
@@ -358,11 +351,16 @@ fn main() -> Result<()> {
                 machine.set_pointer(frame_x, frame_y, down);
             }
         } else {
-            if let Some(key) = virtual_hold.clear() {
-                machine.set_key(key, false);
-            }
+            virtual_hold.clear();
             machine.set_pointer(0, 0, false);
         }
+        if let Some(key) = virtual_hold.held() {
+            keys |= 1u32 << key;
+        }
+        // One writer, one write: the guest only sees a press edge when the bit
+        // really changes, so a held on-screen key must not be written as a
+        // separate pass after the keyboard released it.
+        machine.set_key_bits(keys);
         if window.is_key_pressed(Key::R, minifb::KeyRepeat::No) {
             if let Some(audio) = &audio_output {
                 audio.clear();

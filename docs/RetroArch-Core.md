@@ -146,6 +146,12 @@ and suppresses the touch, a drag moves the press between buttons, and a
 release lifts it. Pointer input over the guest screen keeps working normally
 when **Touch/Pointer Input** is also enabled.
 
+Keyboard, RetroPad and keypad states are merged into one key mask that is
+written once per frame. The guest only sees a press edge when a key bit really
+changes, so the keypad must not be applied as a separate pass after the
+keyboard: that pass releases every key first, and a single tap would register
+as a new press on every frame the button stayed down.
+
 The option is off by default. It is independent of **Touch/Pointer Input**
 and of RetroPad input, so enabling it never disables a physical gamepad or
 keyboard. Turning it off restores the original geometry on the next frame;

@@ -2,7 +2,6 @@
 
 use std::str::FromStr;
 
-use coolbaremu_core::CoolbarMachine;
 use minifb::{Key, Window};
 
 const DEFAULT_KEY_MAP: &[(u8, &[Key])] = &[
@@ -81,12 +80,24 @@ impl KeyboardMapper {
         Self { mappings }
     }
 
-    /// Push the current window key state into the machine.
-    pub fn apply(&self, window: &Window, machine: &mut CoolbarMachine) {
+    /// Guest keys currently held on the host keyboard.
+    ///
+    /// The front end ORs this with the gamepad and keypad masks and writes the
+    /// result once per frame. Writing each source separately would flip any
+    /// shared key twice per frame: a held key would look released to the next
+    /// source's pass and be pressed again, and the guest would see a fresh
+    /// press on every frame.
+    pub fn bits(&self, window: &Window) -> u32 {
+        let mut bits = 0;
         self.update_keys(
             |key| window.is_key_down(key),
-            |guest_key, down| machine.set_key(guest_key, down),
+            |guest_key, down| {
+                if down {
+                    bits |= 1u32 << guest_key;
+                }
+            },
         );
+        bits
     }
 
     fn update_keys(&self, is_down: impl FnMut(Key) -> bool, mut set_key: impl FnMut(u8, bool)) {

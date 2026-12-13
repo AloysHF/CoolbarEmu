@@ -180,6 +180,12 @@ button releases the first and presses the second, and releasing the mouse
 releases the key. Clicks inside the dock are consumed by the keypad and are
 never forwarded as guest touches.
 
+Keyboard, gamepad and keypad states are merged into one key mask and written
+once per frame. The guest only receives a press edge when a key bit actually
+changes, so the keypad cannot be written as a second pass after the keyboard:
+that pass would release every key first and turn a single tap into a fresh
+press on every frame the button stayed down.
+
 Every button is a rounded chip on a dark panel with a one-pixel bevel, and
 labels use a 5×7 dot-matrix face sized to the chip. Idle labels are coloured
 per group (orange soft keys, cyan directions, green OK, white digits, violet

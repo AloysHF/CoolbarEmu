@@ -73,17 +73,15 @@ pub const BUTTONS: [[Option<KeypadButton>; COLUMNS]; ROWS] = [
     [button(KEY_STAR, "*"), button(0, "0"), button(KEY_HASH, "#")],
 ];
 
-/// Edge transitions produced by [`KeypadHold::update`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct KeypadTransition {
-    /// Key released this frame, if the held button changed or lifted.
-    pub release: Option<u8>,
-    /// Key to press this frame. Repeats while the button stays held so it
-    /// survives frontends that rewrite every guest key on each poll.
-    pub press: Option<u8>,
-}
-
-/// Tracks which keypad button is held and yields press/release edges.
+/// Tracks which keypad button the pointer is currently holding.
+///
+/// This only records the key. Front ends OR [`KeypadHold::held`] into the
+/// single per-frame key mask they write with
+/// [`CoolbarMachine::set_key_bits`](crate::CoolbarMachine::set_key_bits), so a
+/// held button stays a plain held bit for the whole press. Writing it as its
+/// own pass after the keyboard would flip the guest bit twice per frame
+/// (released, then pressed again), and the guest would see a fresh press on
+/// every frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeypadHold {
     held: Option<u8>,
@@ -95,22 +93,15 @@ impl KeypadHold {
         self.held
     }
 
-    /// Apply the current hit target and return this frame's edges.
-    ///
-    /// `press` is returned on every frame the target stays set, because both
-    /// frontends rewrite all guest keys from their other input sources first.
-    pub fn update(&mut self, target: Option<u8>) -> KeypadTransition {
-        let release = if self.held != target { self.held } else { None };
+    /// Replace the tracked key. Dragging to another button changes it, and
+    /// leaving the dock clears it.
+    pub fn set(&mut self, target: Option<u8>) {
         self.held = target;
-        KeypadTransition {
-            release,
-            press: target,
-        }
     }
 
-    /// Clear the held key and return it for an explicit release.
-    pub fn clear(&mut self) -> Option<u8> {
-        self.held.take()
+    /// Drop the tracked key, for example when the pointer leaves the window.
+    pub fn clear(&mut self) {
+        self.held = None;
     }
 }
 
@@ -652,38 +643,21 @@ mod tests {
     const ALL_KEYS: u32 = (1 << 21) - 1;
 
     #[test]
-    fn held_key_is_reapplied_every_frame_and_released_once() {
+    fn pointer_key_tracks_the_button_under_the_pointer() {
         let mut hold = KeypadHold::default();
-        assert_eq!(
-            hold.update(Some(KEY_OK)),
-            KeypadTransition {
-                release: None,
-                press: Some(KEY_OK)
-            }
-        );
-        // The press repeats so a keyboard pass that clears every key cannot
-        // swallow the held button.
-        assert_eq!(
-            hold.update(Some(KEY_OK)),
-            KeypadTransition {
-                release: None,
-                press: Some(KEY_OK)
-            }
-        );
-        assert_eq!(
-            hold.update(Some(KEY_LEFT)),
-            KeypadTransition {
-                release: Some(KEY_OK),
-                press: Some(KEY_LEFT)
-            }
-        );
-        assert_eq!(
-            hold.update(None),
-            KeypadTransition {
-                release: Some(KEY_LEFT),
-                press: None
-            }
-        );
+        assert_eq!(hold.held(), None);
+
+        hold.set(Some(KEY_OK));
+        // Repeating the same target must not look like a new press: the frame
+        // mask keeps the bit set the whole time.
+        hold.set(Some(KEY_OK));
+        assert_eq!(hold.held(), Some(KEY_OK));
+
+        // Dragging to another button replaces the key rather than stacking.
+        hold.set(Some(KEY_LEFT));
+        assert_eq!(hold.held(), Some(KEY_LEFT));
+
+        hold.clear();
         assert_eq!(hold.held(), None);
     }
 
