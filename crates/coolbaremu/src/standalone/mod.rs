@@ -1,7 +1,6 @@
-//! Standalone frontend building blocks (display scaling, input, overlay).
+//! Standalone frontend building blocks (display scaling, input, keypad).
 
 pub mod gamepad;
-pub mod gamepad_overlay;
 pub mod input;
 pub mod scaler;
 pub mod window_backend;

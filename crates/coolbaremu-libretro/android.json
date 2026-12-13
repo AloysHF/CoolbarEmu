@@ -22,7 +22,8 @@
     }
   ],
   "input": {
-    "preset": "dpad-ab-lr-select"
+    "preset": "dpad-ab-lr-select",
+    "self_drawn_controls_option": "coolbaremu_virtual_keypad"
   },
   "video": {
     "orientation": "portrait",

@@ -63,8 +63,10 @@ survive save/load.
 - Audio output at 44.1 kHz stereo through the sample batch callback
 - Touch and pointer input through the RetroArch pointer device, which covers
   both mouse and touchscreen input
-- Core options for volume, touch input, auto BGM, and debug logging, applied
-  live while a game is running
+- An optional virtual phone keypad rendered below the guest screen and driven
+  by the same pointer device, for frontends without a usable overlay
+- Core options for volume, touch input, virtual keypad, auto BGM, and debug
+  logging, applied live while a game is running
 - Platform-accurate 10 Hz guest screen timing with continuous held-key state
 
 ## Timing and Speed
@@ -86,6 +88,7 @@ apply immediately while a game is running and survive resets.
 |---|---|---|
 | Audio Volume (%) | 100 to 0 in steps of 10 | Master playback volume |
 | Touch/Pointer Input | enabled, disabled | Whether mouse/touchscreen taps reach the guest |
+| Virtual Phone Keypad | disabled, enabled | Draw an interactive phone keypad below the guest screen |
 | CPU/HLE Debug Logging | disabled, enabled | Forward debug-level core logs to the frontend log |
 | Auto BGM (packaged MIDI) | disabled, enabled | Play the first packaged MIDI resource when the game never calls the audio manager |
 | Screen Orientation | auto, landscape, portrait | Override the automatic landscape rotation (see below) |
@@ -124,6 +127,35 @@ when the frontend overlay needs the pointer instead.
 
 Touch works the same way in the standalone frontend (mouse clicks act as
 touch input).
+
+## Virtual Keypad
+
+Set **Virtual Phone Keypad** to `enabled` when the frontend has no suitable
+on-screen overlay, for example a bare mobile build or a desktop setup that
+should be mouse-only. The core then reports a taller geometry and draws a
+3×7 phone keypad below the guest screen; the game pixels keep their native
+size at the top. Commands that set a fixed window size may letterbox the
+taller output, so prefer aspect-ratio-preserving scaling.
+
+The dock covers all 19 guest keys: left/right soft keys, OK, four directions,
+digits 0–9, `*`, and `#`. The guest ABI has no call or hang-up key codes, so
+the two outer cells of the down row stay empty and the down key keeps the
+same size as every other key. Buttons are hit-tested from the
+same RetroArch pointer device: a press inside the dock writes the guest key
+and suppresses the touch, a drag moves the press between buttons, and a
+release lifts it. Pointer input over the guest screen keeps working normally
+when **Touch/Pointer Input** is also enabled.
+
+Keyboard, RetroPad and keypad states are merged into one key mask that is
+written once per frame. The guest only sees a press edge when a key bit really
+changes, so the keypad must not be applied as a separate pass after the
+keyboard: that pass releases every key first, and a single tap would register
+as a new press on every frame the button stayed down.
+
+The option is off by default. It is independent of **Touch/Pointer Input**
+and of RetroPad input, so enabling it never disables a physical gamepad or
+keyboard. Turning it off restores the original geometry on the next frame;
+progress and save states are unaffected.
 
 ## Keyboard Input
 

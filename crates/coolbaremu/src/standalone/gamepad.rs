@@ -1,6 +1,5 @@
 // Standalone physical gamepad-to-guest-key mapping via gilrs.
 
-use coolbaremu_core::CoolbarMachine;
 use gilrs::{Axis, Button, EventType, Gilrs};
 
 const STICK_DEADZONE: f32 = 0.5;
@@ -49,14 +48,15 @@ impl GamepadMapper {
         Self { gilrs }
     }
 
-    /// Force-press any guest key held on a connected pad.
+    /// Guest keys currently held on a connected pad, as a key bitmask.
     ///
-    /// Only sets keys to pressed; releasing is left to the keyboard mapper so
-    /// keyboard and gamepad combine as a logical OR.
-    pub fn hold_pressed(&mut self, machine: &mut CoolbarMachine) {
-        for key in self.pressed_keys() {
-            machine.set_key(key, true);
-        }
+    /// The front end ORs this with the keyboard and keypad masks and writes the
+    /// result once per frame. `pressed_keys` still polls gilrs, so this stays
+    /// the single place the pad state is read.
+    pub fn bits(&mut self) -> u32 {
+        self.pressed_keys()
+            .into_iter()
+            .fold(0, |bits, key| bits | 1u32 << key)
     }
 
     /// Guest keys currently held on the first connected pad.

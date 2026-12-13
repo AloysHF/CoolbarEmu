@@ -81,9 +81,9 @@ signatures and configuration keys are not supported.
 - **Physical gamepad input** — first connected pad drives guest keys via gilrs,
   RetroPad-compatible mapping, keyboard and pad combine as a logical OR
   (`--no-gamepad` disables the pad)
-- **Virtual gamepad overlay** — translucent gamepad-layout dock (numeric row,
-  large D-pad, centered OK, face-key diamond) highlighting held keys
-  (`--show-gamepad`)
+- **Virtual phone keypad** — interactive 3-column keypad dock below the game
+  screen, covering all 19 guest keys with pressed-state highlights
+  (`--virtual-keypad`; libretro core option `coolbaremu_virtual_keypad`)
 - **Fullscreen and volume** — borderless fullscreen and 0–100 playback volume
   (`--fullscreen`, `--volume`)
 - **Window backend selection** — on Linux/BSD the default prefers X11
@@ -111,9 +111,9 @@ signatures and configuration keys are not supported.
   RetroArch, including menus that consume touch edges while drawing
 - **Libretro integration** — playable libretro core with RGB888 video output,
   RetroPad input, content loading, save states, reset, and memory exposure
-  (core options cover volume, touch input, auto BGM, screen orientation, and
-  debug logging); landscape titles use the resolved LCD dimensions, matching
-  the standalone frontend
+  (core options cover volume, touch input, virtual keypad, auto BGM, screen
+  orientation, and debug logging); landscape titles use the resolved LCD
+  dimensions, matching the standalone frontend
 - **Browser play** — the same libretro core compiled to WebAssembly for
   [EmulatorJS](https://emulatorjs.org): load a `.CBE` application from your own
   machine and play in the browser, with a built-in online player on the
@@ -221,7 +221,7 @@ crates/
 ├── coolbaremu/              # Standalone binary (→ coolbaremu)
 │   └── src/
 │       ├── main.rs           # Window loop, CLI, input, audio output
-│       └── standalone/       # Display scalers, gamepad overlay, key/gamepad mappers, window backend
+│       └── standalone/       # Display scalers, key/gamepad mappers, window backend
 ├── coolbaremu-tools/        # Archive analysis and headless diagnostics
 │   └── src/
 │       ├── bin/
@@ -244,7 +244,7 @@ See [Architecture](docs/architecture.md) for implementation details.
 
 ## Controls
 
-The games expect a phone keypad and a touchscreen. CoolbarEmu offers three
+The games expect a phone keypad and a touchscreen. CoolbarEmu offers four
 input modes, all supported by both the standalone app and the RetroArch
 core:
 
@@ -252,6 +252,7 @@ core:
 | --- | --- | --- |
 | Touch | ✅ mouse clicks act as touch (touchscreen taps arrive as clicks) | ✅ touchscreen and mouse via the pointer device |
 | Keyboard + mouse | ✅ full phone keypad | ✅ full phone keypad (enable Game Focus, Scroll Lock) |
+| Virtual keypad | ✅ `--virtual-keypad` | ✅ `Virtual Phone Keypad` core option |
 | Gamepad | ✅ | ✅ identical RetroPad mapping |
 
 What playing feels like:
@@ -262,6 +263,12 @@ What playing feels like:
   and the keyboard presses the full phone keypad in both. In RetroArch,
   turn on **Game Focus** (Scroll Lock) first so keys reach the core instead
   of RetroArch's hotkeys.
+- **Virtual keypad** — a clickable phone-shaped dock below the game screen.
+  It replaces the old read-only overlay: left/right soft keys, OK, directions,
+  digits, `*`, and `#` all press the guest directly. The guest has no call or
+  hang-up key codes, so those two cells of the down row stay empty and the
+  down key keeps the same size as every other key. Taps on the dock never
+  leak through as guest touches.
 - **Gamepad** — one RetroPad-compatible mapping shared by both frontends.
   Hold **Select** for a number layer: directions 1–4, face buttons 5–8,
   Start 9, shoulders 0.
@@ -270,8 +277,8 @@ Notes and limits:
 
 - A few titles are not playable for unrelated reasons (for example the
   network-dependent ones). See [Game Compatibility](docs/Game-Compatibility.md).
-- The standalone `--show-gamepad` overlay is a read-only debug view of the
-  merged key state, not a playable virtual keyboard.
+- The virtual keypad is off by default; desktop users keep the full game
+  view unless they opt in.
 
 Detailed references by input mode:
 
@@ -281,11 +288,12 @@ Detailed references by input mode:
 - **Keyboard + mouse** —
   [Standalone: Default Key Mappings](docs/Standalone-Emulator.md#default-key-mappings) ·
   [RetroArch: Keyboard Input](docs/RetroArch-Core.md#keyboard-input)
+- **Virtual keypad** —
+  [Standalone: Virtual Keypad](docs/Standalone-Emulator.md#virtual-keypad) ·
+  [RetroArch: Virtual Keypad](docs/RetroArch-Core.md#virtual-keypad)
 - **Gamepad** —
   [Standalone: Physical Gamepads](docs/Standalone-Emulator.md#physical-gamepads) ·
   [RetroArch: RetroPad Button Mapping](docs/RetroArch-Core.md#retropad-button-mapping)
-- **Debug overlay** —
-  [Standalone: Virtual Gamepad Overlay](docs/Standalone-Emulator.md#virtual-gamepad-overlay)
 
 ## Game Compatibility
 

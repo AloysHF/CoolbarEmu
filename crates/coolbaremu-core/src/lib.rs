@@ -14,6 +14,7 @@ pub mod image_decoder;
 pub mod machine;
 pub mod orientation_profile;
 pub mod save_state;
+pub mod virtual_keypad;
 
 // Experimental scene-level HLE runtime. Kept crate-internal for now: it is
 // not wired to any frontend, which executes guest code through CoolbarMachine.

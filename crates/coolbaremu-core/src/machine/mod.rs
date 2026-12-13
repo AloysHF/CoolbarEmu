@@ -595,6 +595,9 @@ fn update_key_bits(key_down: &mut u32, key_held: &mut u32, key: u8, pressed: boo
     }
 }
 
+/// Highest guest key code the platform ABI defines (0-20).
+pub const MAX_GUEST_KEY: u8 = 20;
+
 fn update_physical_key_bits(key_held: &mut u32, key: u8, pressed: bool) -> bool {
     if key >= 31 {
         return false;
@@ -1853,6 +1856,24 @@ impl CoolbarMachine {
         self.key_held_physical
     }
 
+    /// Apply the complete guest key mask for one frame.
+    ///
+    /// Front ends merge every input source they own (keyboard, gamepad, and
+    /// the on-screen keypad) into one mask and call this exactly once per
+    /// frame. It has to be the only writer: [`CoolbarMachine::set_key`] only
+    /// queues an event when a bit actually flips, so writing the keyboard's
+    /// "everything released" table first and a held button afterwards would
+    /// flip that bit twice per frame. The guest sees the released-then-pressed
+    /// pair, treats each frame as a new press, and one tap becomes several
+    /// steps.
+    pub fn set_key_bits(&mut self, bits: u32) {
+        // Guest key codes run 0..=20. Codes 10 and 11 are unused by the ABI;
+        // they are always written as released, which is a no-op.
+        for key in 0..=MAX_GUEST_KEY {
+            self.set_key(key, bits & (1u32 << key) != 0);
+        }
+    }
+
     pub(crate) fn normalize_input_after_load(&mut self) {
         self.restore_display_surface();
         self.restore_xse_allocations();
@@ -2731,6 +2752,34 @@ mod tests {
         update_key_bits(&mut down, &mut held, 16, false);
         assert_eq!(physical, 0);
         assert_eq!(held, 0);
+    }
+
+    #[test]
+    fn set_key_bits_queues_one_down_edge_for_a_held_key() {
+        let mut machine = CoolbarMachine::new_blank_for_tests();
+        // A direction key, so the digit-only input-control hook stays idle.
+        let direction = 1u32 << 17;
+
+        machine.set_key_bits(direction);
+        assert_eq!(machine.held_keys(), direction);
+        assert_eq!(machine.pending_key_events.len(), 1);
+        let event = machine.pending_key_events.front().unwrap();
+        assert_eq!((event.key, event.pressed), (17, true));
+
+        // The same mask on the next frame must be a no-op. A two-pass writer
+        // (release every key, then press the held one) would queue an up edge
+        // and a down edge here, and the guest would read that as a fresh press
+        // on every frame - one tap turning into several steps.
+        machine.pending_key_events.clear();
+        machine.set_key_bits(direction);
+        assert_eq!(machine.held_keys(), direction);
+        assert!(machine.pending_key_events.is_empty());
+
+        machine.set_key_bits(0);
+        assert_eq!(machine.held_keys(), 0);
+        assert_eq!(machine.pending_key_events.len(), 1);
+        let event = machine.pending_key_events.front().unwrap();
+        assert_eq!((event.key, event.pressed), (17, false));
     }
 
     #[test]
