@@ -138,8 +138,9 @@ size at the top. Commands that set a fixed window size may letterbox the
 taller output, so prefer aspect-ratio-preserving scaling.
 
 The dock covers all 19 guest keys: left/right soft keys, OK, four directions,
-digits 0–9, `*`, and `#`. The down direction is a full-width bar because the
-guest ABI has no call or hang-up key codes. Buttons are hit-tested from the
+digits 0–9, `*`, and `#`. The guest ABI has no call or hang-up key codes, so
+the two outer cells of the down row stay empty and the down key keeps the
+same size as every other key. Buttons are hit-tested from the
 same RetroArch pointer device: a press inside the dock writes the guest key
 and suppresses the touch, a drag moves the press between buttons, and a
 release lifts it. Pointer input over the guest screen keeps working normally

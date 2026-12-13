@@ -266,8 +266,9 @@ What playing feels like:
 - **Virtual keypad** — a clickable phone-shaped dock below the game screen.
   It replaces the old read-only overlay: left/right soft keys, OK, directions,
   digits, `*`, and `#` all press the guest directly. The guest has no call or
-  hang-up key codes, so the down row is one wide button instead of two dead
-  keys. Taps on the dock never leak through as guest touches.
+  hang-up key codes, so those two cells of the down row stay empty and the
+  down key keeps the same size as every other key. Taps on the dock never
+  leak through as guest touches.
 - **Gamepad** — one RetroPad-compatible mapping shared by both frontends.
   Hold **Select** for a number layer: directions 1–4, face buttons 5–8,
   Start 9, shoulders 0.

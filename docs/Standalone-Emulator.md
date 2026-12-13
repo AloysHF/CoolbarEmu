@@ -166,23 +166,28 @@ The grid covers every guest key the Coolbar ABI defines:
 | --- | --- | --- | --- |
 | 1 | `L` (left soft key, guest 12) | `^` (up, 17) | `R` (right soft key, 13) |
 | 2 | `<` (left, 15) | `OK` (14) | `>` (right, 16) |
-| 3 | — | wide `v` bar (down, 18) | — |
+| 3 | — | `v` (down, 18) | — |
 | 4 | `1` | `2` | `3` |
 | 5 | `4` | `5` | `6` |
 | 6 | `7` | `8` | `9` |
 | 7 | `*` (19) | `0` | `#` (20) |
 
-The guest has no call or hang-up key codes, so row 3 is one full-width down
-button rather than two dead keys. Pressing a button calls the same guest key
+The guest has no call or hang-up key codes, so the two outer cells of row 3
+stay empty: the down key keeps the same width as every other key and the
+empty cells are simply not drawn. Pressing a button calls the same guest key
 path as the keyboard; holding it keeps the key down, dragging to another
 button releases the first and presses the second, and releasing the mouse
 releases the key. Clicks inside the dock are consumed by the keypad and are
 never forwarded as guest touches.
 
-Held buttons use a per-group accent (orange soft keys, cyan directions,
-green OK, yellow digits, violet `*`/`#`). The dock is rendered at native
-resolution before scaling, so it stays crisp at any window size and is
-included in `--screenshot` output.
+Every button is a rounded chip on a dark panel with a one-pixel bevel, and
+labels use a 5×7 dot-matrix face sized to the chip. Idle labels are coloured
+per group (orange soft keys, cyan directions, green OK, white digits, violet
+`*`/`#`); a held chip lights up in its group colour with dark ink. Chip width
+is capped at a 3.5:1 ratio, so the wide landscape canvas centres a
+phone-proportioned grid instead of stretching the keys into bars. The dock is
+rendered at native resolution before scaling, so it stays crisp at any window
+size and is included in `--screenshot` output.
 
 The keypad is off by default and is independent of `--no-gamepad`; keyboard
 and physical gamepad input keep working while it is open.

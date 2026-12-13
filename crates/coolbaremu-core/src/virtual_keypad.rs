@@ -1,11 +1,11 @@
 //! Interactive virtual phone keypad shared by the standalone frontend and the
 //! libretro core.
 //!
-//! The keypad is a phone-shaped 3x6 grid drawn below the guest screen. It
+//! The keypad is a phone-shaped 3x7 grid drawn below the guest screen. It
 //! exposes exactly the eighteen guest keys the Coolbar ABI defines: digits
 //! 0-9, left/right soft keys, OK, the four directions, and `*`/`#`. The guest
-//! has no separate call/hang-up key codes, so no buttons are invented for
-//! them.
+//! has no separate call or hang-up key codes, so those two cells of the
+//! down-arrow row stay empty rather than holding invented buttons.
 //!
 //! Rendering and hit testing use the same [`Layout`], which keeps the
 //! standalone window and the libretro framebuffer geometry in lockstep.
@@ -34,15 +34,8 @@ pub const COLUMNS: usize = 3;
 /// Number of keypad rows.
 ///
 /// Seven rows keep the reference phone's shape: soft keys and up, left/OK/
-/// right, a full-width down bar, then the three T9 digit rows and `*`/0/`#`.
+/// right, down alone on its row, then the three T9 digit rows and `*`/0/`#`.
 pub const ROWS: usize = 7;
-
-/// Row that draws one full-width button instead of three cells.
-///
-/// The reference phone puts call/down/hang-up on this row, but the guest ABI
-/// has no call or hang-up codes. One wide down key keeps the layout usable
-/// and avoids two permanently dead buttons.
-pub const WIDE_ROW: usize = 2;
 
 /// One keypad button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,8 +50,8 @@ const fn button(key: u8, label: &'static str) -> Option<KeypadButton> {
     Some(KeypadButton { key, label })
 }
 
-/// Empty cell in the grid. The wide down row only draws its centre cell, so
-/// these placeholders keep the table rectangular.
+/// Empty cell in the grid. The down row keeps its two call/hang-up cells
+/// empty, so these placeholders keep the table rectangular.
 const EMPTY: Option<KeypadButton> = None;
 
 /// Phone-style grid: soft keys and directions on top, T9 digits below.
@@ -121,17 +114,74 @@ impl KeypadHold {
     }
 }
 
-const COLOR_PANEL: u32 = 0x0010_161C;
-const COLOR_SEPARATOR: u32 = 0x0038_4354;
-const COLOR_IDLE: u32 = 0x002A_3140;
-const COLOR_IDLE_EDGE: u32 = 0x004C_5A70;
-const COLOR_LABEL: u32 = 0x00E8_ECF2;
-const COLOR_LABEL_INK: u32 = 0x0010_1820;
-const COLOR_SOFT_PRESSED: u32 = 0x00FF_8800;
-const COLOR_OK_PRESSED: u32 = 0x0000_EE44;
-const COLOR_DPAD_PRESSED: u32 = 0x0000_DDFF;
-const COLOR_DIGIT_PRESSED: u32 = 0x00FF_E040;
-const COLOR_SYMBOL_PRESSED: u32 = 0x00C0_80FF;
+/// Dock background: near-black so the guest screen keeps the eye.
+const COLOR_PANEL: u32 = 0x000C_1117;
+/// Light rule marking the top edge of the dock.
+const COLOR_PANEL_RULE: u32 = 0x0026_3345;
+/// Dark line under the rule, so the dock edge reads as inset.
+const COLOR_PANEL_INNER_SHADOW: u32 = 0x0004_0609;
+/// Idle chip face.
+const COLOR_CHIP: u32 = 0x001B_2431;
+/// One-pixel light along the top of an idle chip.
+const COLOR_CHIP_HIGHLIGHT: u32 = 0x002C_3B4F;
+/// One-pixel shade along the bottom of an idle chip.
+const COLOR_CHIP_SHADOW: u32 = 0x0008_0B10;
+/// Idle label on a digit key.
+const COLOR_LABEL_DIGIT: u32 = 0x00E9_EFF8;
+/// Idle label on a soft key.
+const COLOR_LABEL_SOFT: u32 = 0x00FF_B168;
+/// Idle label on a direction key.
+const COLOR_LABEL_DPAD: u32 = 0x0062_CBF7;
+/// Idle label on OK.
+const COLOR_LABEL_OK: u32 = 0x004A_DE80;
+/// Idle label on `*` and `#`.
+const COLOR_LABEL_SYMBOL: u32 = 0x00C6_A8FF;
+/// Text drawn on a lit chip.
+const COLOR_LABEL_INK: u32 = 0x0009_0D13;
+/// Lit face for a soft key.
+const COLOR_SOFT_PRESSED: u32 = 0x00E8_833C;
+/// Lit face for OK.
+const COLOR_OK_PRESSED: u32 = 0x002F_C46E;
+/// Lit face for a direction key.
+const COLOR_DPAD_PRESSED: u32 = 0x002A_9FD0;
+/// Lit face for a digit key; digits stay neutral instead of tinted.
+const COLOR_DIGIT_PRESSED: u32 = 0x0059_6A81;
+/// Lit face for `*` and `#`.
+const COLOR_SYMBOL_PRESSED: u32 = 0x00A4_7BE8;
+
+/// How one button is painted when idle and while held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ChipStyle {
+    /// Label color while the chip is idle.
+    label: u32,
+    /// Face color while the chip is held.
+    pressed: u32,
+    /// Label color while the chip is held.
+    ink: u32,
+}
+
+/// Resolve the accent group for a guest key.
+fn style(key: u8) -> ChipStyle {
+    let (label, pressed) = match key {
+        KEY_LEFT_SOFT | KEY_RIGHT_SOFT => (COLOR_LABEL_SOFT, COLOR_SOFT_PRESSED),
+        KEY_OK => (COLOR_LABEL_OK, COLOR_OK_PRESSED),
+        KEY_LEFT | KEY_RIGHT | KEY_UP | KEY_DOWN => (COLOR_LABEL_DPAD, COLOR_DPAD_PRESSED),
+        KEY_STAR | KEY_HASH => (COLOR_LABEL_SYMBOL, COLOR_SYMBOL_PRESSED),
+        _ => (COLOR_LABEL_DIGIT, COLOR_DIGIT_PRESSED),
+    };
+    // Digits keep a light label on their lit face; the tinted function keys
+    // need dark ink to stay legible.
+    let ink = if pressed == COLOR_DIGIT_PRESSED {
+        COLOR_LABEL_DIGIT
+    } else {
+        COLOR_LABEL_INK
+    };
+    ChipStyle {
+        label,
+        pressed,
+        ink,
+    }
+}
 
 /// Integer rectangle in canvas coordinates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,6 +203,13 @@ impl Rect {
     }
 }
 
+/// Largest chip width-to-height ratio. Without this cap a 400 px wide
+/// landscape canvas turns the chips into flat bars; capping them centres the
+/// grid and keeps the keys close to phone proportions.
+const MAX_CHIP_ASPECT: i32 = 7; // 7/2 = 3.5
+/// Divisor paired with [`MAX_CHIP_ASPECT`].
+const MAX_CHIP_ASPECT_DIVISOR: i32 = 2;
+
 /// Resolved keypad geometry for one canvas width and guest-screen height.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
@@ -161,6 +218,7 @@ pub struct Layout {
     dock_height: i32,
     margin: i32,
     gap: i32,
+    origin_x: i32,
     key_width: i32,
     key_height: i32,
 }
@@ -179,6 +237,11 @@ impl Layout {
         } else {
             metrics.key_height
         };
+        let key_width = metrics
+            .key_width
+            .min(key_height * MAX_CHIP_ASPECT / MAX_CHIP_ASPECT_DIVISOR)
+            .max(1);
+        let grid_width = COLUMNS as i32 * key_width + (COLUMNS as i32 - 1) * metrics.gap;
         let dock_height =
             2 * metrics.margin + ROWS as i32 * key_height + (ROWS as i32 - 1) * metrics.gap;
         Self {
@@ -187,7 +250,8 @@ impl Layout {
             dock_height,
             margin: metrics.margin,
             gap: metrics.gap,
-            key_width: metrics.key_width,
+            origin_x: ((width.max(3) as i32 - grid_width) / 2).max(metrics.margin),
+            key_width,
             key_height,
         }
     }
@@ -217,19 +281,8 @@ impl Layout {
         if row >= ROWS || column >= COLUMNS {
             return None;
         }
-        if row == WIDE_ROW {
-            if column != 1 {
-                return None;
-            }
-            return Some(Rect {
-                x: self.margin,
-                y: self.dock_y + self.margin + row as i32 * (self.key_height + self.gap),
-                width: self.width - 2 * self.margin,
-                height: self.key_height,
-            });
-        }
         Some(Rect {
-            x: self.margin + column as i32 * (self.key_width + self.gap),
+            x: self.origin_x + column as i32 * (self.key_width + self.gap),
             y: self.dock_y + self.margin + row as i32 * (self.key_height + self.gap),
             width: self.key_width,
             height: self.key_height,
@@ -312,6 +365,8 @@ pub fn draw(buffer: &mut [u32], width: u32, canvas_height: u32, dock_y: u32, hel
         layout.dock_height,
         COLOR_PANEL,
     );
+    // A light rule plus a dark line under it makes the dock read as a recess
+    // cut below the screen instead of a flat band.
     fill_rect(
         buffer,
         width_i32,
@@ -320,7 +375,17 @@ pub fn draw(buffer: &mut [u32], width: u32, canvas_height: u32, dock_y: u32, hel
         layout.dock_y,
         width_i32,
         1,
-        COLOR_SEPARATOR,
+        COLOR_PANEL_RULE,
+    );
+    fill_rect(
+        buffer,
+        width_i32,
+        canvas_height_i32,
+        0,
+        layout.dock_y + 1,
+        width_i32,
+        1,
+        COLOR_PANEL_INNER_SHADOW,
     );
 
     for (row, row_buttons) in BUTTONS.iter().enumerate() {
@@ -338,20 +403,9 @@ pub fn draw(buffer: &mut [u32], width: u32, canvas_height: u32, dock_y: u32, hel
                 rect,
                 button.label,
                 held & (1 << button.key) != 0,
-                accent(button.key),
+                style(button.key),
             );
         }
-    }
-}
-
-/// Per-group accent color used while a key is held.
-fn accent(key: u8) -> u32 {
-    match key {
-        KEY_LEFT_SOFT | KEY_RIGHT_SOFT => COLOR_SOFT_PRESSED,
-        KEY_OK => COLOR_OK_PRESSED,
-        KEY_LEFT | KEY_RIGHT | KEY_UP | KEY_DOWN => COLOR_DPAD_PRESSED,
-        KEY_STAR | KEY_HASH => COLOR_SYMBOL_PRESSED,
-        _ => COLOR_DIGIT_PRESSED,
     }
 }
 
@@ -362,60 +416,94 @@ fn draw_chip(
     rect: Rect,
     label: &str,
     pressed: bool,
-    pressed_color: u32,
+    style: ChipStyle,
 ) {
     if rect.width <= 0 || rect.height <= 0 {
         return;
     }
-    let chamfer = (rect.height / 6).clamp(1, 3);
-    fill_chamfered_rect(
+    let radius = chip_radius(rect);
+    fill_rounded_rect(
         buffer,
         width,
         height,
         rect,
-        chamfer,
-        if pressed { pressed_color } else { COLOR_IDLE },
+        radius,
+        if pressed { style.pressed } else { COLOR_CHIP },
     );
-    draw_edge(
-        buffer,
-        width,
-        height,
-        rect,
-        chamfer,
-        if pressed {
-            COLOR_LABEL_INK
-        } else {
-            COLOR_IDLE_EDGE
-        },
-    );
+    if !pressed {
+        // A lit top edge and a shaded bottom edge give the key thickness
+        // without an outline, which reads cheap at this size.
+        draw_rounded_row(buffer, width, height, rect, radius, 0, COLOR_CHIP_HIGHLIGHT);
+        draw_rounded_row(
+            buffer,
+            width,
+            height,
+            rect,
+            radius,
+            rect.height - 1,
+            COLOR_CHIP_SHADOW,
+        );
+    }
     draw_text_centered(
         buffer,
         width,
         height,
         rect,
         label,
-        if pressed {
-            COLOR_LABEL_INK
-        } else {
-            COLOR_LABEL
-        },
+        if pressed { style.ink } else { style.label },
     );
 }
 
-fn fill_chamfered_rect(
+/// Corner radius for a chip, capped so wide keys never become pills.
+fn chip_radius(rect: Rect) -> i32 {
+    (rect.height / 5)
+        .clamp(2, 6)
+        .min(rect.width / 2)
+        .min(rect.height / 2)
+}
+
+/// Horizontal inset of each row of a quarter-circle corner, outermost row
+/// first.
+fn corner_insets(radius: i32) -> &'static [i32] {
+    match radius {
+        0 | 1 => &[0],
+        2 => &[1],
+        3 => &[2, 1],
+        4 => &[3, 1, 1],
+        5 => &[3, 2, 1, 1],
+        _ => &[4, 3, 2, 1, 1],
+    }
+}
+
+/// Horizontal inset of `row` inside a rounded rectangle.
+fn rounded_row_inset(row: i32, height: i32, radius: i32) -> i32 {
+    if height <= 0 {
+        return 0;
+    }
+    let insets = corner_insets(radius);
+    let depth = if row < insets.len() as i32 {
+        row
+    } else if row >= height - insets.len() as i32 {
+        height - 1 - row
+    } else {
+        return 0;
+    };
+    insets.get(depth.max(0) as usize).copied().unwrap_or(0)
+}
+
+fn fill_rounded_rect(
     buffer: &mut [u32],
     width: i32,
     height: i32,
     rect: Rect,
-    chamfer: i32,
+    radius: i32,
     color: u32,
 ) {
     if rect.width <= 0 || rect.height <= 0 {
         return;
     }
-    let chamfer = chamfer.min(rect.width / 2).min(rect.height / 2).max(0);
     for row in 0..rect.height {
-        let inset = row_inset(row, rect.height, chamfer);
+        let inset = rounded_row_inset(row, rect.height, radius);
         fill_rect(
             buffer,
             width,
@@ -429,40 +517,30 @@ fn fill_chamfered_rect(
     }
 }
 
-fn draw_edge(buffer: &mut [u32], width: i32, height: i32, rect: Rect, chamfer: i32, color: u32) {
-    if rect.width <= 0 || rect.height <= 0 {
+#[allow(clippy::too_many_arguments)]
+fn draw_rounded_row(
+    buffer: &mut [u32],
+    width: i32,
+    height: i32,
+    rect: Rect,
+    radius: i32,
+    row: i32,
+    color: u32,
+) {
+    if row < 0 || row >= rect.height {
         return;
     }
-    let chamfer = chamfer.min(rect.width / 2).min(rect.height / 2).max(0);
-    for row in 0..rect.height {
-        let inset = row_inset(row, rect.height, chamfer);
-        let border_row = row == 0 || row == rect.height - 1;
-        for column in inset..rect.width - inset {
-            let border_column = column == inset || column == rect.width - inset - 1;
-            if border_row || border_column {
-                fill_rect(
-                    buffer,
-                    width,
-                    height,
-                    rect.x + column,
-                    rect.y + row,
-                    1,
-                    1,
-                    color,
-                );
-            }
-        }
-    }
-}
-
-fn row_inset(row: i32, rect_height: i32, chamfer: i32) -> i32 {
-    if row < chamfer {
-        chamfer - row
-    } else if row >= rect_height - chamfer {
-        row - (rect_height - chamfer - 1)
-    } else {
-        0
-    }
+    let inset = rounded_row_inset(row, rect.height, radius);
+    fill_rect(
+        buffer,
+        width,
+        height,
+        rect.x + inset,
+        rect.y + row,
+        rect.width - 2 * inset,
+        1,
+        color,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -486,6 +564,13 @@ fn fill_rect(
     }
 }
 
+/// Glyph cell width in pixels before scaling.
+const GLYPH_WIDTH: i32 = 5;
+/// Glyph cell height in pixels before scaling.
+const GLYPH_HEIGHT: i32 = 7;
+/// Space between two glyph cells, in unscaled pixels.
+const GLYPH_GAP: i32 = 1;
+
 fn draw_text_centered(
     buffer: &mut [u32],
     width: i32,
@@ -494,22 +579,32 @@ fn draw_text_centered(
     text: &str,
     color: u32,
 ) {
-    let scale = (rect.height / 8).max(1);
-    let text_width = text.chars().count() as i32 * 4 * scale - scale;
+    let count = text.chars().count() as i32;
+    if count <= 0 || rect.width <= 0 || rect.height <= 0 {
+        return;
+    }
+    let columns = count * GLYPH_WIDTH + (count - 1) * GLYPH_GAP;
+    // Largest integer scale that keeps the label inside the chip; the 4/8 px
+    // margins stop a two-letter label from touching the rounded corners.
+    let scale = ((rect.height - 4) / GLYPH_HEIGHT)
+        .min((rect.width - 8) / columns)
+        .max(1);
+    let text_width = columns * scale;
     let origin_x = rect.x + (rect.width - text_width) / 2;
-    let origin_y = rect.y + (rect.height - 6 * scale) / 2;
+    let origin_y = rect.y + (rect.height - GLYPH_HEIGHT * scale) / 2;
     for (index, character) in text.chars().enumerate() {
         let Some(glyph) = glyph(character) else {
             continue;
         };
+        let glyph_x = origin_x + index as i32 * (GLYPH_WIDTH + GLYPH_GAP) * scale;
         for (row, bits) in glyph.iter().enumerate() {
-            for column in 0..3 {
-                if bits & (1 << (2 - column)) != 0 {
+            for column in 0..GLYPH_WIDTH {
+                if bits & (1 << (GLYPH_WIDTH - 1 - column)) != 0 {
                     fill_rect(
                         buffer,
                         width,
                         height,
-                        origin_x + (index as i32 * 4 + column) * scale,
+                        glyph_x + column * scale,
                         origin_y + row as i32 * scale,
                         scale,
                         scale,
@@ -521,28 +616,31 @@ fn draw_text_centered(
     }
 }
 
-fn glyph(character: char) -> Option<[u8; 6]> {
+/// 5x7 glyph rows, most significant bit leftmost.
+#[rustfmt::skip]
+fn glyph(character: char) -> Option<[u8; GLYPH_HEIGHT as usize]> {
     match character {
-        '#' => Some([0b101, 0b111, 0b101, 0b111, 0b101, 0b000]),
-        '*' => Some([0b000, 0b101, 0b010, 0b101, 0b000, 0b000]),
-        '0' => Some([0b011, 0b101, 0b101, 0b101, 0b101, 0b011]),
-        '1' => Some([0b010, 0b110, 0b010, 0b010, 0b010, 0b111]),
-        '2' => Some([0b111, 0b001, 0b011, 0b100, 0b100, 0b111]),
-        '3' => Some([0b111, 0b001, 0b011, 0b001, 0b001, 0b111]),
-        '4' => Some([0b101, 0b101, 0b111, 0b001, 0b001, 0b001]),
-        '5' => Some([0b111, 0b100, 0b111, 0b001, 0b001, 0b111]),
-        '6' => Some([0b011, 0b100, 0b111, 0b101, 0b101, 0b011]),
-        '7' => Some([0b111, 0b001, 0b010, 0b010, 0b010, 0b010]),
-        '8' => Some([0b011, 0b101, 0b011, 0b101, 0b101, 0b011]),
-        '9' => Some([0b011, 0b101, 0b111, 0b001, 0b001, 0b011]),
-        'K' => Some([0b101, 0b101, 0b110, 0b101, 0b101, 0b101]),
-        'L' => Some([0b100, 0b100, 0b100, 0b100, 0b100, 0b111]),
-        'O' => Some([0b011, 0b101, 0b101, 0b101, 0b101, 0b011]),
-        'R' => Some([0b110, 0b101, 0b110, 0b101, 0b101, 0b101]),
-        '<' => Some([0b001, 0b010, 0b100, 0b010, 0b001, 0b000]),
-        '>' => Some([0b100, 0b010, 0b001, 0b010, 0b100, 0b000]),
-        '^' => Some([0b010, 0b111, 0b010, 0b010, 0b010, 0b000]),
-        'v' => Some([0b000, 0b010, 0b010, 0b010, 0b111, 0b000]),
+        '0' => Some([0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110]),
+        '1' => Some([0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110]),
+        '2' => Some([0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111]),
+        '3' => Some([0b11111, 0b00010, 0b00100, 0b00010, 0b00001, 0b10001, 0b01110]),
+        '4' => Some([0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010]),
+        '5' => Some([0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110]),
+        '6' => Some([0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110]),
+        '7' => Some([0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000]),
+        '8' => Some([0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110]),
+        '9' => Some([0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100]),
+        '*' => Some([0b00000, 0b10101, 0b01110, 0b11111, 0b01110, 0b10101, 0b00000]),
+        '#' => Some([0b01010, 0b01010, 0b11111, 0b01010, 0b11111, 0b01010, 0b01010]),
+        'K' => Some([0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001]),
+        'L' => Some([0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111]),
+        'O' => Some([0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110]),
+        'R' => Some([0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001]),
+        // Solid triangles: a thin chevron disappears next to the digit keys.
+        '<' => Some([0b00010, 0b00110, 0b01110, 0b11110, 0b01110, 0b00110, 0b00010]),
+        '>' => Some([0b01000, 0b01100, 0b01110, 0b01111, 0b01110, 0b01100, 0b01000]),
+        '^' => Some([0b00100, 0b01110, 0b11111, 0b00100, 0b00100, 0b00100, 0b00000]),
+        'v' => Some([0b00000, 0b00100, 0b00100, 0b00100, 0b11111, 0b01110, 0b00100]),
         _ => None,
     }
 }
@@ -619,19 +717,27 @@ mod tests {
     }
 
     #[test]
-    fn down_row_is_one_full_width_button() {
+    fn down_row_is_a_single_key_with_empty_cells() {
         let layout = Layout::new(240, 400);
-        let rect = layout.button_rect(WIDE_ROW, 1).unwrap();
-        assert_eq!(rect.width, 240 - 2 * 6);
+        let down = layout.button_rect(2, 1).unwrap();
+        assert_eq!(down.width, layout.button_rect(0, 0).unwrap().width);
         assert_eq!(
             layout
-                .button_at(rect.x + 2, rect.y + rect.height / 2)
+                .button_at(down.x + down.width / 2, down.y + down.height / 2)
                 .unwrap()
                 .key,
             KEY_DOWN
         );
-        assert_eq!(layout.button_rect(WIDE_ROW, 0), None);
-        assert_eq!(layout.button_rect(WIDE_ROW, 2), None);
+        // The call and hang-up cells stay empty: the grid keeps their
+        // rectangles, but neither drawing nor hit testing fills them.
+        for column in [0, 2] {
+            let cell = layout.button_rect(2, column).unwrap();
+            assert_eq!(cell.width, down.width);
+            assert_eq!(
+                layout.button_at(cell.x + cell.width / 2, cell.y + cell.height / 2),
+                None
+            );
+        }
     }
 
     #[test]
@@ -669,6 +775,51 @@ mod tests {
     }
 
     #[test]
+    fn idle_labels_use_group_colors() {
+        let canvas = Layout::canvas_height(240, 400);
+        let mut frame = vec![0; 240 * canvas as usize];
+        draw(&mut frame, 240, canvas, 400, 0);
+        for color in [
+            COLOR_LABEL_DIGIT,
+            COLOR_LABEL_SOFT,
+            COLOR_LABEL_DPAD,
+            COLOR_LABEL_OK,
+            COLOR_LABEL_SYMBOL,
+        ] {
+            assert!(frame.contains(&color), "missing idle label {color:08X}");
+        }
+    }
+
+    #[test]
+    fn empty_down_row_cells_stay_panel_colored() {
+        let canvas = Layout::canvas_height(240, 400);
+        let mut frame = vec![0; 240 * canvas as usize];
+        draw(&mut frame, 240, canvas, 400, 0);
+        let layout = Layout::new(240, 400);
+        for column in [0, 2] {
+            let cell = layout.button_rect(2, column).unwrap();
+            for y in cell.y..cell.y + cell.height {
+                for x in cell.x..cell.x + cell.width {
+                    assert_eq!(
+                        frame[y as usize * 240 + x as usize],
+                        COLOR_PANEL,
+                        "empty cell {column} painted at {x},{y}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dock_edge_is_marked() {
+        let canvas = Layout::canvas_height(240, 400);
+        let mut frame = vec![0; 240 * canvas as usize];
+        draw(&mut frame, 240, canvas, 400, 0);
+        assert_eq!(frame[400 * 240], COLOR_PANEL_RULE);
+        assert_eq!(frame[401 * 240], COLOR_PANEL_INNER_SHADOW);
+    }
+
+    #[test]
     fn tiny_or_short_buffers_are_ignored() {
         let mut short = vec![0x0012_3456; 4];
         draw(
@@ -683,6 +834,27 @@ mod tests {
         let mut empty = Vec::new();
         draw(&mut empty, 0, 0, 0, ALL_KEYS);
         assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn wide_canvases_keep_chips_proportional_and_centred() {
+        for (width, display_height) in [(240, 400), (400, 240)] {
+            let layout = Layout::new(width, display_height);
+            let first = layout.button_rect(0, 0).unwrap();
+            let last = layout.button_rect(0, COLUMNS - 1).unwrap();
+            assert!(
+                first.width <= first.height * MAX_CHIP_ASPECT / MAX_CHIP_ASPECT_DIVISOR + 1,
+                "{width}px canvas produced a flat {}x{} chip",
+                first.width,
+                first.height
+            );
+            let right_gap = width as i32 - (last.x + last.width);
+            assert!(
+                (first.x - right_gap).abs() <= 2,
+                "{width}px canvas grid is off-centre: {} vs {right_gap}",
+                first.x
+            );
+        }
     }
 
     #[test]
