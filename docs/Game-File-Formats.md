@@ -97,13 +97,13 @@ resources use the `89 50 4E 47 47 41 4D 45` signature and little-endian RGB565
 palette entries; their PNG chunk lengths remain big-endian. A firmware `PLTE`
 chunk declares the RGB888 length but stores two bytes per palette entry.
 Palette colors and transparency are decoded separately. In type-3 firmware PNG
-wrappers, fully transparent pixels are exposed as RGB565 zero because guest
-image transforms copy pixel words without the host transparency mask. Other
-streams retain their RGB components for opaque drawing; alpha drawing uses the
-separate mask, including for opaque black pixels.
+wrappers and type-1 GIF streams decoded from guest buffers, fully transparent
+pixels are exposed as RGB565 zero because guest image transforms copy pixel
+words directly. The GIF image pointer starts at the RGB565 plane and its kind
+is 1. Host alpha blits consult the separate mask to preserve opaque black.
 
-Decoded sprite-sized transparent images are handed to the guest in the layout
-its sprite blitter reads: the UCS-2 codec name `coolbar_png`, an RGB565 plane
+Other sprite-sized transparent images use the layout read by the guest alpha
+blitter. It starts with the UCS-2 codec name `coolbar_png`, an RGB565 plane
 whose rows follow the rounded-up pitch, and one raw alpha byte per pixel at
 `name_bytes + 2 * pitch * height` (`pitch` is the width rounded up to four;
 both planes advance by `pitch - width` bytes per row, so widths that are not a

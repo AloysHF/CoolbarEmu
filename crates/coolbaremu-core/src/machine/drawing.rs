@@ -13,8 +13,8 @@ use crate::image_decoder;
 
 const IMAGE_ALPHA_TAG: u32 = 0x414c5048;
 const IMAGE_ALPHA_BITS_TAG: u32 = 0x414c5031;
-/// Decoded transparent images keep the firmware's data layout: a UCS-2 codec
-/// name followed by a tightly packed RGB565 plane and one alpha byte per
+/// Images with firmware alpha use a UCS-2 codec
+/// name followed by a pitch-strided RGB565 plane and one alpha byte per
 /// pixel. The guest-side sprite blitter skips `2 * strlen(name)` bytes and
 /// reads the alpha plane at that offset plus `2 * pitch * height`.
 const IMAGE_CODEC_NAME: &str = "coolbar_png";
@@ -1452,7 +1452,10 @@ impl CoolbarMachine {
                 .min(available)
                 .min(HEAP_SIZE);
             let resource = region.data[offset..offset + size].to_vec();
-            return self.create_image_from_bytes(&resource, "guest stream", output);
+            // Type-1 GIF streams expose RGB565 directly. Guest blitters read
+            // from the first word and skip zero as a transparent color key.
+            let raw_gif = resource.first() == Some(&1);
+            return self.create_image_from_bytes(&resource, "guest stream", output, raw_gif);
         };
         self.create_image_from_resource_index(resource_index, output)
     }
@@ -1467,10 +1470,16 @@ impl CoolbarMachine {
         };
         let resource = host_resource.data.clone();
         let name = host_resource.name.clone();
-        self.create_image_from_bytes(&resource, &name, output)
+        self.create_image_from_bytes(&resource, &name, output, false)
     }
 
-    fn create_image_from_bytes(&mut self, resource: &[u8], name: &str, output: u32) -> u32 {
+    fn create_image_from_bytes(
+        &mut self,
+        resource: &[u8],
+        name: &str,
+        output: u32,
+        raw_gif: bool,
+    ) -> u32 {
         let native_png = resource.first() == Some(&3);
         let encoded = image_payload(resource);
         let decoded = match image_decoder::decode_image(encoded) {
@@ -1515,7 +1524,8 @@ impl CoolbarMachine {
             .0
             .iter()
             .any(|pixel| pixel[3] < 128);
-        let firmware_alpha = transparent && pixel_count <= IMAGE_FIRMWARE_ALPHA_MAX_PIXELS;
+        let firmware_alpha =
+            transparent && !raw_gif && pixel_count <= IMAGE_FIRMWARE_ALPHA_MAX_PIXELS;
         let name_bytes = image_codec_name_bytes();
         let alpha_bytes = if firmware_alpha {
             // The alpha plane is pitch-strided like the color plane, so it
@@ -1585,7 +1595,7 @@ impl CoolbarMachine {
                     let green = decoded.data[offset + 1] as u16;
                     let blue = decoded.data[offset + 2] as u16;
                     let alpha = decoded.data[offset + 3];
-                    let color = if native_png && alpha == 0 {
+                    let color = if (native_png || raw_gif) && alpha == 0 {
                         0
                     } else {
                         ((red & 0xf8) << 8) | ((green & 0xfc) << 3) | (blue >> 3)
@@ -2540,7 +2550,7 @@ mod tests {
                 memory.regions = std::mem::take(&mut machine.memory.regions);
                 machine.memory = memory;
                 machine.initialize_screen();
-                let image = machine.create_image_from_bytes(&png, "alpha test", 0);
+                let image = machine.create_image_from_bytes(&png, "alpha test", 0, false);
                 assert_ne!(image, 0);
                 let mut state = vec![0; crate::save_state::SERIALIZED_SIZE];
                 crate::save_state::encode_machine(&machine, 123, &mut state).unwrap();
@@ -2589,7 +2599,7 @@ mod tests {
                 memory.regions = std::mem::take(&mut machine.memory.regions);
                 machine.memory = memory;
                 machine.initialize_screen();
-                let source = machine.create_image_from_bytes(&resource, "firmware PNG", 0);
+                let source = machine.create_image_from_bytes(&resource, "firmware PNG", 0, false);
                 let source_pixels = machine.memory.r32(source);
                 let plane = source_pixels + image_codec_name_bytes();
                 assert_eq!(machine.memory.r16(plane), 0);
@@ -3257,6 +3267,37 @@ mod alpha_storage_tests {
     }
 
     #[test]
+    fn gif_stream_exposes_rgb565_rows_and_preserves_the_transparency_mask() {
+        // 3×2 with red, transparent green, and opaque black in the first row.
+        let gif = [
+            0x01, 0, 0, 0, 0x2d, 0x81, 0, 0, 0xf8, 0, 0x07, 0xe0, 0, 0, 0, 0, 0x21, 0xf9, 0x04, 1,
+            0, 0, 1, 0, 0x2c, 0, 0, 0, 0, 3, 0, 2, 0, 0, 8, 8, 0, 1, 4, 0x10, 0x20, 0x40, 0x60,
+            0x40, 0, 0x3b,
+        ];
+        for big_endian in [false, true] {
+            let mut machine = image_machine(false, big_endian);
+            let source = machine.allocate(gif.len() as u32);
+            machine.memory.write_bytes(source, &gif);
+            let output = machine.allocate(12);
+            let image = machine.create_image_from_stream(source, output);
+            assert_eq!(image, output);
+            assert_eq!(machine.memory.r8(image + 8), 1);
+            let pixels = machine.memory.r32(image);
+            assert_eq!(machine.memory.r16(pixels), 0xf800);
+            assert_eq!(machine.memory.r16(pixels + 2), 0);
+            assert_eq!(machine.memory.r16(pixels + 10), 0xf800);
+
+            for x in 0..3 {
+                machine.memory.w16(SCREEN_IMAGE + 2 * x, 0xffff);
+            }
+            machine.blit_image(SCREEN_IMAGE_STRUCT, image, 0, 0, 3, 1, 0, 0, true);
+            assert_eq!(machine.memory.r16(SCREEN_IMAGE), 0xf800);
+            assert_eq!(machine.memory.r16(SCREEN_IMAGE + 2), 0xffff);
+            assert_eq!(machine.memory.r16(SCREEN_IMAGE + 4), 0);
+        }
+    }
+
+    #[test]
     fn scalar_lcd_rectangles_preserve_outline_bounds_and_image_destination() {
         for wide in [false, true] {
             for big_endian in [false, true] {
@@ -3345,7 +3386,7 @@ mod alpha_storage_tests {
                 machine.heap_cursor = limit - 64 - machine.image_header_len().next_multiple_of(8);
                 machine.free_heap_blocks.clear();
                 machine.memory.w32(limit, 0xa5a5_beef);
-                let image = machine.create_image_from_bytes(&png, "compact alpha", 0);
+                let image = machine.create_image_from_bytes(&png, "compact alpha", 0, false);
                 assert_ne!(
                     image, 0,
                     "valid image must fit without growing the guest heap"
@@ -3391,7 +3432,7 @@ mod alpha_storage_tests {
         for wide in [false, true] {
             for big_endian in [false, true] {
                 let mut machine = image_machine(wide, big_endian);
-                let image = machine.create_image_from_bytes(&png, "firmware sprite", 0);
+                let image = machine.create_image_from_bytes(&png, "firmware sprite", 0, false);
                 assert_ne!(image, 0);
                 assert_eq!(
                     machine.memory.r8(image + machine.image_kind_offset()),
@@ -3455,7 +3496,7 @@ mod alpha_storage_tests {
             .write_image(&rgba, width, height, image::ExtendedColorType::Rgba8)
             .unwrap();
         let mut machine = image_machine(false, false);
-        let image = machine.create_image_from_bytes(&png, "large overlay", 0);
+        let image = machine.create_image_from_bytes(&png, "large overlay", 0, false);
         assert_ne!(image, 0);
         assert_eq!(machine.memory.r8(image + machine.image_kind_offset()), 1);
         let pixels = machine.memory.r32(image);
@@ -3566,7 +3607,7 @@ mod alpha_storage_tests {
                 image::ExtendedColorType::Rgba8,
             )
             .unwrap();
-        let image = machine.create_image_from_bytes(&png, "clear test", 0);
+        let image = machine.create_image_from_bytes(&png, "clear test", 0, false);
         assert_ne!(image, 0);
         let pixels = machine.memory.r32(image);
         assert_ne!(pixels, 0);
@@ -3589,7 +3630,7 @@ mod alpha_storage_tests {
         // of walking the pool forward until allocations fail.
         let mut images = Vec::new();
         for _ in 0..64 {
-            let image = machine.create_image_from_bytes(&png, "clear cycle", 0);
+            let image = machine.create_image_from_bytes(&png, "clear cycle", 0, false);
             assert_ne!(image, 0, "create/clear cycle must not exhaust the heap");
             machine.cpu.reg_set(armv4t_emu::Mode::User, 0, image);
             machine.handle_game_lcd_service(11);

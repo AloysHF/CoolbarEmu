@@ -308,9 +308,10 @@ representation, decoded, and copied into guest image objects. Custom GIF
 palettes use big-endian RGB565; firmware PNG palettes use little-endian RGB565
 while PNG chunk lengths remain big-endian. Firmware-wrapped PNG images expose
 fully transparent pixels as RGB565 zero so guest transforms that copy only pixel
-words retain color-key transparency. Other decoded streams preserve their RGB
-components for opaque drawing. Sprite-sized images with transparency are laid out
-the way the guest firmware sprite blitter expects them: a UCS-2 codec name
+words retain color-key transparency. Type-1 GIF streams decoded from guest
+buffers also use a zero color key. They expose kind 1 and point directly to
+pitch-strided RGB565 pixels. The host keeps a separate transparency mask for
+these images. Other sprite-sized images with transparency use a UCS-2 codec name
 (`coolbar_png`), an RGB565 plane whose rows follow the rounded-up pitch, and one
 raw alpha byte per pixel at the offset the blitter derives from that pitch. Both
 planes advance by the pitch-width delta per row, so sprites whose width is not a
