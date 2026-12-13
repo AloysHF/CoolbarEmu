@@ -3764,6 +3764,33 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires local CBE game assets (set COOLBAR_GAME_DIR)"]
+    fn real_content_rope_start_and_box_taps_reach_level_select() {
+        // This guest keeps the same screen for all three menu pages.
+        const MENU_PAGE: u32 = 0x0102_7804;
+        let root = std::path::PathBuf::from(std::env::var_os("COOLBAR_GAME_DIR").unwrap());
+        let archive = CbeArchive::load(&root.join("B/割绳子.CBE")).unwrap();
+        let mut machine = CoolbarMachine::new(&archive).unwrap();
+        machine.boot(crate::DEFAULT_INSTRUCTION_LIMIT).unwrap();
+        for frame in 0..100 {
+            // Sample the mouse on every frame, as the standalone frontend does.
+            if frame < 85 {
+                machine.set_pointer(120, 240, (50..53).contains(&frame));
+            } else {
+                machine.set_pointer(120, 180, frame == 85);
+            }
+            machine.run_frame(crate::DEFAULT_INSTRUCTION_LIMIT).unwrap();
+            match frame {
+                49 => assert_eq!(machine.memory.r8(MENU_PAGE), 1, "title"),
+                84 => assert_eq!(machine.memory.r8(MENU_PAGE), 2, "box selection"),
+                99 => assert_eq!(machine.memory.r8(MENU_PAGE), 4, "level selection"),
+                _ => {}
+            }
+        }
+        assert_eq!(machine.state(), MachineState::Ready);
+    }
+
+    #[test]
     fn pointer_press_holds_drag_and_release_edges() {
         let mut pointer = PointerState::new();
         assert!(!pointer.held && !pointer.down && !pointer.up);
@@ -4745,7 +4772,17 @@ mod tests {
         }
     }
 
-    /// Billing returns follow the firmware: RemainDay only counts method 3,
+    #[test]
+    fn offline_pay_count_preserves_login_without_triggering_renewal() {
+        let mut machine = CoolbarMachine::new_blank_for_tests();
+        for (method, count) in [(3, 0), (1, 1)] {
+            machine.cpu.reg_set(Mode::User, 0, 42);
+            machine.cpu.reg_set(Mode::User, 1, method);
+            machine.handle_billing_service(0);
+            assert_eq!(machine.register(0), count);
+        }
+    }
+
     /// SendSpecSms accepts app id 14 and defers its result callback, and
     /// CancelSms drops exactly the pending SMS results.
     #[test]

@@ -311,8 +311,10 @@ impl CoolbarMachine {
     /// callback the firmware delivers after the service returns.
     pub(crate) fn handle_billing_service(&mut self, index: u32) {
         match index {
-            0 => self.set_result(self.register(1)), // GetPayNumByAppId — offline: return the pay type itself
-            1 => self.set_result(0x0000001E),       // GetRemainDay — offline: 30 days remaining
+            // GetPayNumByAppId: preserve the method-1 offline login path.
+            // Returning the method ID as a count sends method 3 into renewal.
+            0 => self.set_result(u32::from(self.register(1) == 1)),
+            1 => self.set_result(0x0000001E), // GetRemainDay — offline: 30 days remaining
             2 | 3 | 26 | 30 => {
                 // Pay / PayMoreTimes / Pay2 / Pay3 — succeed through the
                 // callback; the callback travels in r2 for every variant.

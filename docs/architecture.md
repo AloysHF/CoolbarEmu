@@ -87,6 +87,12 @@ Window updates call registered guest logic, and repaint callbacks share the dirt
 rectangle with old-lib drawing. Left/top clipping advances source coordinates;
 picture-library fills also honor the dirty rectangle.
 
+The offline billing manager returns a simulated purchase count for
+`GetPayNumByAppId` (group 12, index 0). Method 1 retains a count of one for
+the account login flow. Other methods return zero. In particular, guests
+use a zero count for method 3 to start a local trial without opening a
+renewal dialog. Remaining days are queried separately.
+
 The v3 billing entries retain the address differences used by guest wrappers:
 remaining-days is 3764 bytes after pay-count, and the SMS entry is another 1376
 bytes later. These entries use existing offline billing semantics and defer the

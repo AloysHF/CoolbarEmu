@@ -41,10 +41,10 @@ never provide the original server's content or a real carrier payment.
 | B | 74 | 74 | 0 | 0 |
 | C | 48 | 48 | 0 | 0 |
 
-Across the corpus, 56 titles are verified playable and 48 more are verified
-interactive at menu/UI level; 106 render their startup screens with
-interaction not yet verified. 21 online titles are blocked because their only
-entry path is a retired Coolbar service, 11 fail during startup, and 3 carry
+Across the corpus, 57 titles are verified playable and 50 more are verified
+interactive at menu/UI level. Another 105 render their startup screens with
+interaction not yet verified. 20 online titles are blocked because their only
+entry path is a retired Coolbar service, 10 fail during startup, and 3 carry
 defects in the game data itself that cannot be repaired on the emulator side
 (坦克大战V10, issue #103; dragon, issue #197; Rich, issue #201). Complete
 playthroughs and the full set of audio paths remain unverified.
@@ -194,9 +194,9 @@ orientation.
 | 5 | `B/世纪佳缘.CBE` | 240×400 | <img src="images/B/世纪佳缘.png" width="120" alt="世纪佳缘 idle frame"> | Required | Boots only | Idle frame captured; interaction/gameplay unverified |
 | 6 | `B/众神之战.CBE` | 240×400 | <img src="images/B/众神之战.png" width="120" alt="众神之战 idle frame"> | No known requirement | Boots only | Idle frame captured; interaction/gameplay unverified |
 | 7 | `B/僵尸先生.CBE` | 400×240 | <img src="images/B/僵尸先生.png" width="120" alt="僵尸先生 idle frame"> | No known requirement | Partial | The installer completes and the game reaches the title and the battle tutorial; battle-screen touch input (seed cards / lawn) is not yet registered (issue #167) |
-| 8 | `B/割绳子.CBE` | 240×400 | <img src="images/B/割绳子.png" width="120" alt="割绳子 idle frame"> | No known requirement | Playable | Level select → 1-1; a drag cuts the rope, the candy falls through the stars into Om Nom, and the settlement, 下一关 and in-game menu respond (issue #168) |
+| 8 | `B/割绳子.CBE` | 240×400 | <img src="images/B/割绳子.png" width="120" alt="割绳子 idle frame"> | No known requirement | Playable | Click 开始, then 糖果盒子 to select level 1-1. A mouse drag cuts the rope and earns three stars. 下一关 opens 1-2 and the in-game menu responds (issue #168) |
 | 9 | `B/割绳子冬季版.CBE` | 240×400 | <img src="images/B/割绳子冬季版.png" width="120" alt="割绳子冬季版 idle frame"> | No known requirement | Playable | Two rope cuts feed the candy into Om Nom; the 精彩! settlement with the new-record stamp and the menu respond (issue #169) |
-| 10 | `B/动感骰子.CBE` | 240×400 | <img src="images/B/动感骰子.png" width="120" alt="动感骰子 idle frame"> | No known requirement | Boots only | The boot parks on the game's own 资费说明 page on the current build and scripted taps/soft keys do not dismiss it; the dice-table flow was verified on an earlier build (issue #170) |
+| 10 | `B/动感骰子.CBE` | 240×400 | <img src="images/B/动感骰子.png" width="120" alt="动感骰子 idle frame"> | No known requirement | Partial | The dice table opens and tapping the gear shows sound, vibration, dice count and background settings. Rolling remains unverified (issue #170) |
 | 11 | `B/吸血鬼猎人.CBE` | 400×240 | <img src="images/B/吸血鬼猎人.png" width="120" alt="吸血鬼猎人 idle frame"> | No known requirement | Partial | Battle loads with UI, background and turret; firing consumes ammo and the lamp glow plus ground shadows render smoothly; complete enemy combat unverified (issue #171) |
 | 12 | `B/在线书城.CBE` | 240×400 | <img src="images/B/在线书城.png" width="120" alt="在线书城 idle frame"> | Required | Boots only | The boot reaches the account login page; online reading is unobtainable because the service is retired |
 | 13 | `B/在线音乐.CBE` | 240×400 | <img src="images/B/在线音乐.png" width="120" alt="在线音乐 idle frame"> | Required | Boots only | Search controls, toolbars and the add prompt render; online operation unverified |
@@ -216,7 +216,7 @@ orientation.
 | 27 | `B/愤怒的小鸟.CBE` | 400×240 | <img src="images/B/愤怒的小鸟.png" width="120" alt="愤怒的小鸟 idle frame"> | No known requirement | Playable | The episode → level → slingshot chain runs end to end with the tutorial overlay showing the bird and pigs (issue #177) |
 | 28 | `B/战争机器.CBE` | 240×400 | <img src="images/B/战争机器.png" width="120" alt="战争机器 idle frame"> | No known requirement | Partial | Title, menus and several story segments render; the scripted path stops at the HELLFIRE hint page and the guest halts, so no shooting scene is reachable (issue #178) |
 | 29 | `B/打地鼠.CBE` | 240×400 | <img src="images/B/打地鼠.png" width="120" alt="打地鼠 idle frame"> | No known requirement | Playable | Moles pop up from the nine holes, scoring and the countdown run, and the RESULT page with score, best score and menu/replay buttons renders (issue #179) |
-| 30 | `B/打火机.CBE` | 240×400 | <img src="images/B/打火机.png" width="120" alt="打火机 idle frame"> | No known requirement | Boots only | The boot parks on the game's own 资费说明 page and scripted taps/soft keys do not dismiss it; interaction/gameplay unverified |
+| 30 | `B/打火机.CBE` | 240×400 | <img src="images/B/打火机.png" width="120" alt="打火机 idle frame"> | No known requirement | Partial | The lighter renders and tapping the gear opens case and sound settings. Ignition remains unverified |
 | 31 | `B/捕鱼猎人.CBE` | 400×240 | <img src="images/B/捕鱼猎人.png" width="120" alt="捕鱼猎人 idle frame"> | No known requirement | Playable | Both modes reach the underwater scene; net firing costs a coin, the 挑战 countdown runs and scoring/pause/tutorial navigation are checked. Remaining guest-side gaps: 达人's clock stays at 01:00 and the exit dialog's 确定 leaves the dialog open (issue #180) |
 | 32 | `B/新闻.CBE` | 240×400 | <img src="images/B/新闻.png" width="120" alt="新闻 idle frame"> | Required | Boots only | Idle frame captured; interaction/gameplay unverified |
 | 33 | `B/时间同步.CBE` | 240×400 | <img src="images/B/时间同步.png" width="120" alt="时间同步 idle frame"> | Required | Boots only | Top icon/title missing; prompt renders |

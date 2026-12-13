@@ -45,8 +45,9 @@ signatures and configuration keys are not supported.
   remain subject to the limitations in [Game Compatibility](docs/Game-Compatibility.md)
 - **Local billing simulation** — supported legacy point-play consumption requests
   complete locally and continue past the receipt automatically. Accepted legacy
-  SMS billing requests receive deferred local success. Both flows run locally
-  without a real payment or carrier SMS
+  SMS billing requests receive deferred local success. Time-limited trials
+  start with zero prior purchases. These simulations make no real payments
+  and send no carrier SMS
 - **Login fields** — basic numeric account/password controls with focus,
   password masking and save-state preservation; online authentication is not implemented
 - **Graphics rendering** — RGB565 framebuffer with GIF and PNG image reconstruction
