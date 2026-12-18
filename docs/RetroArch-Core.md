@@ -12,6 +12,7 @@ RetroArch, loading content, supported features, and controls.
 | Linux | x86_64, aarch64 | ✅ | ✅ |
 | Switch 1 | aarch64 (libnx) | — | ✅ (see [Switch Libretro Core](Switch-Libretro-Core.md)) |
 | Switch 2 | aarch64 (libounce) | — | ✅ (see [Switch Libretro Core](Switch-Libretro-Core.md)) |
+| PS Vita | armv7 | — | ✅ (see [PS Vita Libretro Core](PSV-Libretro-Core.md)) |
 
 ## Installation
 
