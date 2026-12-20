@@ -4,26 +4,26 @@ use std::str::FromStr;
 
 use minifb::{Key, Window};
 
-const DEFAULT_KEY_MAP: &[(u8, &[Key])] = &[
-    (0, &[Key::Key0]),
-    (1, &[Key::Key1]),
-    (2, &[Key::Key2]),
-    (3, &[Key::Key3]),
-    (4, &[Key::Key4]),
-    (5, &[Key::Key5]),
-    (6, &[Key::Key6]),
-    (7, &[Key::Key7]),
-    (8, &[Key::Key8]),
-    (9, &[Key::Key9]),
-    (12, &[Key::Q]),
-    (13, &[Key::E]),
-    (14, &[Key::Enter, Key::F]),
-    (15, &[Key::Left, Key::A]),
-    (16, &[Key::Right, Key::D]),
-    (17, &[Key::Up, Key::W]),
-    (18, &[Key::Down, Key::S]),
-    (19, &[Key::N]),
-    (20, &[Key::M]),
+const DEFAULT_KEY_MAP: &[(u8, Key)] = &[
+    (0, Key::Key0),
+    (1, Key::Key1),
+    (2, Key::Key2),
+    (3, Key::Key3),
+    (4, Key::Key4),
+    (5, Key::Key5),
+    (6, Key::Key6),
+    (7, Key::Key7),
+    (8, Key::Key8),
+    (9, Key::Key9),
+    (12, Key::X),
+    (13, Key::Z),
+    (14, Key::Enter),
+    (15, Key::Left),
+    (16, Key::Right),
+    (17, Key::Up),
+    (18, Key::Down),
+    (19, Key::S),
+    (20, Key::A),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,22 +59,18 @@ impl FromStr for RemapSpec {
 /// Maps host keyboard state onto guest keys using the default table plus
 /// any user-supplied remappings.
 pub struct KeyboardMapper {
-    mappings: Vec<(u8, Vec<Key>)>,
+    mappings: Vec<(u8, Key)>,
 }
 
 impl KeyboardMapper {
     pub fn new(remappings: &[RemapSpec]) -> Self {
-        let mut mappings: Vec<(u8, Vec<Key>)> = DEFAULT_KEY_MAP
-            .iter()
-            .map(|&(guest_key, keys)| (guest_key, keys.to_vec()))
-            .collect();
+        let mut mappings: Vec<(u8, Key)> = DEFAULT_KEY_MAP.to_vec();
         for remapping in remappings {
-            if let Some((_, keys)) = mappings
+            if let Some((_, key)) = mappings
                 .iter_mut()
                 .find(|(guest_key, _)| *guest_key == remapping.guest_key)
             {
-                keys.clear();
-                keys.push(remapping.key);
+                *key = remapping.key;
             }
         }
         Self { mappings }
@@ -102,8 +98,8 @@ impl KeyboardMapper {
 
     fn update_keys(&self, is_down: impl FnMut(Key) -> bool, mut set_key: impl FnMut(u8, bool)) {
         let mut is_down = is_down;
-        for &(guest_key, ref host_keys) in &self.mappings {
-            set_key(guest_key, host_keys.iter().any(|key| is_down(*key)));
+        for &(guest_key, host_key) in &self.mappings {
+            set_key(guest_key, is_down(host_key));
         }
     }
 }
@@ -328,6 +324,37 @@ mod tests {
                 .map(|&(guest_key, _)| guest_key)
                 .collect::<Vec<_>>()
         );
+        assert_eq!(pressed.len(), 19);
+        let mut unique_keys = std::collections::HashSet::new();
+        assert!(DEFAULT_KEY_MAP
+            .iter()
+            .all(|&(_, key)| unique_keys.insert(key)));
+    }
+
+    #[test]
+    fn unused_keys_emit_no_guest_keys() {
+        let mapper = KeyboardMapper::new(&[]);
+        for key in [
+            Key::Q,
+            Key::W,
+            Key::R,
+            Key::E,
+            Key::F,
+            Key::N,
+            Key::M,
+            Key::RightShift,
+        ] {
+            let mut pressed = Vec::new();
+            mapper.update_keys(
+                |candidate| candidate == key,
+                |guest_key, down| {
+                    if down {
+                        pressed.push(guest_key);
+                    }
+                },
+            );
+            assert!(pressed.is_empty(), "{key:?} must stay unmapped");
+        }
     }
 
     #[test]

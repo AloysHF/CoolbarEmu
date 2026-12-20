@@ -18,13 +18,11 @@ const GUEST_M: u8 = 20;
 /// Polls the first connected physical gamepad and maps it onto phone keys.
 ///
 /// The layout mirrors the libretro core's RetroPad mapping one-to-one:
-/// South/East/Start confirm, North/X plus the left shoulder are the left soft
-/// key, West/Y plus the right shoulder are the right soft key, Select plus the
-/// left trigger fire the star key (guest 19), and the right trigger fires the
-/// hash key (guest 20). Left/right sticks also act as a digital D-pad once
-/// past [`STICK_DEADZONE`]. Holding Select engages the [`NUMBER_LAYER`],
-/// turning the pad into a numeric keypad so digit-driven games are playable
-/// from a pad (Select no longer fires the star key itself).
+/// Start confirms, A/B (South/East) are the left/right soft keys, X (North)
+/// is `*`, and Y (West) is `#`. Left/right sticks also act as a digital
+/// D-pad once past [`STICK_DEADZONE`]. Holding L3 (`LeftThumb`) engages the
+/// [`NUMBER_LAYER`], turning the pad into a numeric keypad so every guest key
+/// is reachable from a pad; all other buttons are unused.
 pub struct GamepadMapper {
     gilrs: Option<Gilrs>,
 }
@@ -90,19 +88,19 @@ impl GamepadMapper {
     }
 }
 
-/// Number-layer chords: holding Select turns the pad into a numeric keypad.
+/// Number-layer chords: holding L3 turns the pad into a numeric keypad.
 /// The layout is grouped for easy recall — directions are 1-4 (up, down, left,
-/// right), face buttons are 5-8 (A, B, X, Y), Start is 9, and either shoulder
-/// is 0. Directions accept the D-pad and the sticks alike. Select itself sends
-/// nothing while the layer is engaged, and the pad's normal keys are
-/// suppressed until it is released.
+/// right), face buttons are 5-8 (A, B, X, Y), Start is 9, and L is 0.
+/// Directions accept the D-pad and the sticks alike. L3 itself sends nothing
+/// while the layer is engaged, and the pad's normal keys are suppressed until
+/// it is released.
 const NUMBER_LAYER: [(Button, u8); 10] = [
     (Button::DPadUp, 1),
     (Button::DPadDown, 2),
     (Button::DPadLeft, 3),
     (Button::DPadRight, 4),
-    (Button::East, 5),
-    (Button::South, 6),
+    (Button::South, 5),
+    (Button::East, 6),
     (Button::North, 7),
     (Button::West, 8),
     (Button::Start, 9),
@@ -113,9 +111,8 @@ const NUMBER_LAYER: [(Button, u8); 10] = [
 ///
 /// Accepts closures so the mapping can be unit-tested without a physical pad.
 fn map_guest_keys(is_pressed: impl Fn(Button) -> bool, axis: impl Fn(Axis) -> f32) -> Vec<u8> {
-    // Number layer (Select held): the pad sends digits only. Either shoulder
-    // works for 0, so a single chord entry is not enough.
-    if is_pressed(Button::Select) {
+    // Number layer (L3 held): the pad sends digits only.
+    if is_pressed(Button::LeftThumb) {
         let stick_up =
             axis(Axis::LeftStickY) > STICK_DEADZONE || axis(Axis::RightStickY) > STICK_DEADZONE;
         let stick_down =
@@ -137,9 +134,6 @@ fn map_guest_keys(is_pressed: impl Fn(Button) -> bool, axis: impl Fn(Axis) -> f3
             })
             .map(|(_, digit)| digit)
             .collect();
-        if is_pressed(Button::RightTrigger) {
-            digits.push(0);
-        }
         digits.sort_unstable();
         digits.dedup();
         return digits;
@@ -172,25 +166,20 @@ fn map_guest_keys(is_pressed: impl Fn(Button) -> bool, axis: impl Fn(Axis) -> f3
         keys.push(GUEST_RIGHT);
     }
 
-    // RetroPad B/A/Start all confirm, matching the libretro core.
-    if is_pressed(Button::South) || is_pressed(Button::East) || is_pressed(Button::Start) {
+    // RetroPad layout: Start confirms, A/B are the soft keys, X/Y are */#.
+    if is_pressed(Button::Start) {
         keys.push(GUEST_OK);
     }
-    // RetroPad X plus the left shoulder (L1) duplicate the left soft key.
-    if is_pressed(Button::North) || is_pressed(Button::LeftTrigger) {
+    if is_pressed(Button::South) {
         keys.push(GUEST_Q);
     }
-    // RetroPad Y plus the right shoulder (R1) duplicate the right soft key.
-    if is_pressed(Button::West) || is_pressed(Button::RightTrigger) {
+    if is_pressed(Button::East) {
         keys.push(GUEST_E);
     }
-    // The left trigger (L2) fires the star key (guest `*`); Select is the
-    // number-layer modifier instead.
-    if is_pressed(Button::LeftTrigger2) {
+    if is_pressed(Button::North) {
         keys.push(GUEST_N);
     }
-    // The right trigger (R2) fires the hash key (guest `#`).
-    if is_pressed(Button::RightTrigger2) {
+    if is_pressed(Button::West) {
         keys.push(GUEST_M);
     }
 
@@ -239,72 +228,65 @@ mod tests {
     #[test]
     fn face_buttons_follow_retropad_layout() {
         let south = map_guest_keys(|b| b == Button::South, zero_axis);
-        assert_eq!(south, [GUEST_OK]);
+        assert_eq!(south, [GUEST_Q]);
 
         let east = map_guest_keys(|b| b == Button::East, zero_axis);
-        assert_eq!(east, [GUEST_OK]);
+        assert_eq!(east, [GUEST_E]);
 
         let north = map_guest_keys(|b| b == Button::North, zero_axis);
-        assert_eq!(north, [GUEST_Q]);
+        assert_eq!(north, [GUEST_N]);
 
         let west = map_guest_keys(|b| b == Button::West, zero_axis);
-        assert_eq!(west, [GUEST_E]);
+        assert_eq!(west, [GUEST_M]);
 
         let start = map_guest_keys(|b| b == Button::Start, zero_axis);
         assert_eq!(start, [GUEST_OK]);
     }
 
     #[test]
-    fn shoulders_duplicate_soft_keys() {
-        let left = map_guest_keys(|b| b == Button::LeftTrigger, zero_axis);
-        assert_eq!(left, [GUEST_Q]);
-
-        let right = map_guest_keys(|b| b == Button::RightTrigger, zero_axis);
-        assert_eq!(right, [GUEST_E]);
+    fn unused_buttons_emit_no_guest_keys() {
+        for button in [
+            Button::Select,
+            Button::LeftTrigger,
+            Button::RightTrigger,
+            Button::LeftTrigger2,
+            Button::RightTrigger2,
+            Button::RightThumb,
+        ] {
+            assert!(
+                map_guest_keys(|b| b == button, zero_axis).is_empty(),
+                "{button:?} must stay unmapped"
+            );
+        }
     }
 
-    #[test]
-    fn left_trigger_maps_to_star_key() {
-        let left_trigger = map_guest_keys(|b| b == Button::LeftTrigger2, zero_axis);
-        assert_eq!(left_trigger, [GUEST_N]);
-    }
-
-    #[test]
-    fn right_trigger_maps_to_hash_key() {
-        let right_trigger = map_guest_keys(|b| b == Button::RightTrigger2, zero_axis);
-        assert_eq!(right_trigger, [GUEST_M]);
-    }
-
-    /// Holding Select turns the pad into a grouped digit layer:
-    /// directions 1-4, face buttons 5-8, Start 9, shoulders 0.
+    /// Holding L3 turns the pad into a grouped digit layer:
+    /// directions 1-4, face buttons 5-8, Start 9, L 0.
     #[test]
     fn number_layer_maps_digits_in_grouped_order() {
-        let layer = |b: Button| b == Button::Select;
+        let layer = |b: Button| b == Button::LeftThumb;
         for (button, digit) in NUMBER_LAYER {
             let keys = map_guest_keys(|b| layer(b) || b == button, zero_axis);
             assert_eq!(keys, [digit], "{button:?} should map to {digit}");
         }
-        // Either shoulder reaches 0.
-        let keys = map_guest_keys(|b| layer(b) || b == Button::RightTrigger, zero_axis);
-        assert_eq!(keys, [0]);
     }
 
     #[test]
     fn number_layer_suppresses_the_normal_pad_keys() {
-        // Select held while pressing a normal chord (X = left soft key) must
-        // not leak the soft key through — the layer is exclusive.
-        let keys = map_guest_keys(|b| b == Button::Select || b == Button::North, zero_axis);
+        // L3 held while pressing a normal chord (X = star) must emit digit 7
+        // only, never the star key.
+        let keys = map_guest_keys(|b| b == Button::LeftThumb || b == Button::North, zero_axis);
         assert_eq!(keys, [7]);
 
-        // Select alone sends nothing at all (it is a pure modifier).
-        assert!(map_guest_keys(|b| b == Button::Select, zero_axis).is_empty());
+        // L3 alone sends nothing at all (it is a pure modifier).
+        assert!(map_guest_keys(|b| b == Button::LeftThumb, zero_axis).is_empty());
     }
 
     #[test]
     fn number_layer_direction_chords_accept_the_sticks() {
-        // Stick up past the deadzone while Select is held produces digit 1.
+        // Stick up past the deadzone while L3 is held produces digit 1.
         let keys = map_guest_keys(
-            |b| b == Button::Select,
+            |b| b == Button::LeftThumb,
             |axis| if axis == Axis::LeftStickY { 0.8 } else { 0.0 },
         );
         assert_eq!(keys, [1]);
@@ -324,11 +306,6 @@ mod tests {
             Button::North,
             Button::West,
             Button::Start,
-            Button::Select,
-            Button::LeftTrigger,
-            Button::RightTrigger,
-            Button::LeftTrigger2,
-            Button::RightTrigger2,
         ];
         let mut reached = std::collections::HashSet::new();
         for button in buttons {

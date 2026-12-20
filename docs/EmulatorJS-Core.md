@@ -129,12 +129,14 @@ EmulatorJS maps its RetroPad to the core's shared phone-keypad layout:
 
 | Input | Guest key |
 |-------|-----------|
-| Arrow keys / WASD | D-pad |
-| Enter / F | Confirm |
-| Q / E | Left / right soft keys |
-| N / M | `*` / `#` |
+| Arrow keys / D-pad | Directions |
+| Enter / Start | Confirm |
+| X / A | Left soft key |
+| Z / B | Right soft key |
+| S / RetroPad X | `*` |
+| A / RetroPad Y | `#` |
 | Number keys | Digits 0–9 |
-| Select + directions/face/Start | Number layer |
+| L3 + directions/face/Start/L | Number layer |
 
 Touch controls and physical gamepads are provided by EmulatorJS and arrive
 through the libretro pointer and RetroPad devices.

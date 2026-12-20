@@ -166,7 +166,7 @@
     "qs.title": { zh: "快速开始", en: "Quick Start" },
     "qs.standalone": { zh: "桌面运行", en: "Standalone" },
     "qs.s1": { zh: "从 Releases 下载对应平台二进制", en: "Download the binary for your platform from Releases" },
-    "qs.s3": { zh: "方向键移动 · Enter 确认 · Q/E 软键 · R 重置", en: "Arrows move · Enter confirms · Q/E soft keys · R resets" },
+    "qs.s3": { zh: "方向键移动 · Enter 确认 · X/Z 软键 · R 重置", en: "Arrows move · Enter confirms · X/Z soft keys · R resets" },
     "qs.retro": { zh: "RetroArch", en: "RetroArch" },
     "qs.r1": { zh: "下载 libretro 核心并放入 cores/", en: "Download the libretro core into cores/" },
     "qs.r2": { zh: "放入 coolbaremu_libretro.info 到 info/", en: "Put coolbaremu_libretro.info into info/" },

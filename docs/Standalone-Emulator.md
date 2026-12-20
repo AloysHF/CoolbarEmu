@@ -83,15 +83,18 @@ covers the entire phone keypad.
 
 | Phone Input | Keyboard |
 | --- | --- |
-| Direction pad | Arrow keys or WASD |
-| Confirm | Enter or F |
-| Left soft key | Q |
-| Right soft key | E |
+| Direction pad | Arrow keys |
+| Confirm | Enter |
+| Left soft key | X |
+| Right soft key | Z |
 | Numeric keypad | 0–9 |
-| Star (`*`) key | N |
-| Hash (`#`) key | M |
+| Star (`*`) key | S |
+| Hash (`#`) key | A |
 | Reset | R |
 | Exit | Escape |
+
+Each phone key has exactly one default host key; unused keys such as `W`,
+`Q`, `F`, `N`, `M` and `RightShift` do nothing.
 
 The window also accepts mouse clicks as touch input on the active guest screen,
 which touch-driven games (such as 魔塔, 孤岛, 大家来数钱, and 魔鬼理发师) use
@@ -104,7 +107,7 @@ The `--remap` option rebinds a guest key to any host key using
 `space`, `x`, `f1`, or `backspace`. Escape is always reserved for exiting:
 
 ```bash
-# Confirm with Space instead of Enter/F
+# Confirm with Space instead of Enter
 coolbaremu path/to/game.CBE --remap enter:space
 
 # Put the dpad on WASD and confirm on Space
@@ -119,31 +122,27 @@ first connected pad is used; keyboard and gamepad inputs combine as a logical
 OR. Use `--no-gamepad` to force keyboard-only input.
 
 Default mapping (RetroPad-compatible, matching the libretro core one-to-one;
-every guest key is reachable):
+every guest key is reachable exactly once):
 
 | Control | Phone input |
 | --- | --- |
 | D-pad or left/right stick (0.5 deadzone) | Direction pad |
-| South (Xbox A / PS Cross) | Confirm |
-| East (Xbox B / PS Circle) | Confirm |
 | Start | Confirm |
-| North (Xbox Y / PS Triangle) | Left soft key (Q) |
-| Left bumper (L1) | Left soft key (Q) |
-| West (Xbox X / PS Square) | Right soft key (E) |
-| Right bumper (R1) | Right soft key (E) |
-| Left trigger (L2) | Star key (N, `*`) |
-| Right trigger (R2) | Hash key (M, `#`) |
-| Select + D-pad ↑ / ↓ / ← / → | Number layer: 1 / 2 / 3 / 4 |
-| Select + A / B / X / Y | Number layer: 5 / 6 / 7 / 8 |
-| Select + Start | Number layer: 9 |
-| Select + L1 or R1 | Number layer: 0 |
+| A / South (Xbox A / PS Cross) | Left soft key |
+| B / East (Xbox B / PS Circle) | Right soft key |
+| X / North (Xbox Y / PS Triangle) | Star key (`*`) |
+| Y / West (Xbox X / PS Square) | Hash key (`#`) |
+| L3 + D-pad ↑ / ↓ / ← / → | Number layer: 1 / 2 / 3 / 4 |
+| L3 + A / B / X / Y | Number layer: 5 / 6 / 7 / 8 |
+| L3 + Start | Number layer: 9 |
+| L3 + L (left bumper) | Number layer: 0 |
 
-The last four rows are the **number layer**: hold **Select** as a modifier
-and the chords above type digits. Directions accept the D-pad and the
-sticks alike, and face-button letters follow the RetroPad convention used
-everywhere else in this table. While Select is held the pad's other keys
-are suppressed; release it to restore the normal mapping. Select itself
-sends nothing (the star key is L2 alone).
+The last four rows are the **number layer**: hold **L3** (left stick click)
+as a modifier and the chords above type digits. Directions accept the
+D-pad and the sticks alike, and face-button letters follow the RetroPad
+convention used everywhere else in this table. While L3 is held the pad's
+other keys are suppressed; release it to restore the normal mapping. L3
+itself sends nothing. R, L2, R2, L3 without a chord, and Select are unused.
 
 ```bash
 # Keyboard only

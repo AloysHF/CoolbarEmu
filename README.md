@@ -269,9 +269,10 @@ What playing feels like:
   hang-up key codes, so those two cells of the down row stay empty and the
   down key keeps the same size as every other key. Taps on the dock never
   leak through as guest touches.
-- **Gamepad** — one RetroPad-compatible mapping shared by both frontends.
-  Hold **Select** for a number layer: directions 1–4, face buttons 5–8,
-  Start 9, shoulders 0.
+- **Gamepad** — one RetroPad-compatible mapping shared by both frontends:
+  Start confirms, A/B are the left/right soft keys, X/Y are `*`/`#`, and
+  holding **L3** engages the number layer (directions 1–4, face buttons 5–8,
+  Start 9, L 0).
 
 Notes and limits:
 

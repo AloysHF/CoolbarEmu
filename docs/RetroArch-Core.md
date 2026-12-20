@@ -167,21 +167,27 @@ uses:
 | Phone input | Keyboard |
 |---|---|
 | Numeric keypad | `0`–`9` |
-| Direction pad | Arrow keys or WASD |
-| Confirm | Enter or F |
-| Left soft key | Q |
-| Right soft key | E |
-| Star (`*`) key | N |
-| Hash (`#`) key | M |
+| Direction pad | Arrow keys |
+| Confirm | Enter |
+| Left soft key | X |
+| Right soft key | Z |
+| Star (`*`) key | S |
+| Hash (`#`) key | A |
 
-**Enable Game Focus first** (default: Scroll Lock). RetroArch binds the
-keyboard to its own hotkeys and RetroPad by default, which captures keys
-before the core sees them; Game Focus suspends those bindings so
-keystrokes reach the core. Alternatively, unbind the conflicting
-keyboard-to-RetroPad and hotkey bindings.
+Every guest key has exactly one keyboard key. These physical keys agree with
+RetroArch's default keyboard-to-RetroPad mapping and the core's RetroPad
+layout below: `X`→A→left soft, `Z`→B→right soft, `S`→X→`*`, `A`→Y→`#`,
+`Enter`→Start→confirm, and the arrow keys→D-pad. RetroArch's other default
+bindings (`Q`→L, `W`→R, `RShift`→Select) are intentionally unused by the
+core, so one physical key never triggers two different guest keys. The digit
+keys `0`–`9` are unbound in RetroArch's default RetroPad map and are read
+directly by the core.
 
-Keyboard and RetroPad combine as a logical OR per key, so either device can
-hold a key at any time.
+**Enable Game Focus first** (default: Scroll Lock) when using keyboard input.
+RetroArch uses some keys for its own hotkeys by default; Game Focus suspends
+those bindings so keystrokes reach the core, while the mapping above still
+matches RetroArch's RetroPad defaults. Keyboard and RetroPad combine as a
+logical OR per key.
 
 ## RetroPad Button Mapping
 
@@ -193,25 +199,21 @@ keys, and the star (`*`) / hash (`#`) keys.
 |---|---|---|
 | D-Pad Up / Left / Right / Down | Up / Left / Right / Down | Direction pad |
 | Left or right stick | Up / Left / Right / Down | Same as the D-pad |
-| A (SNES East) | OK | Confirm |
-| B (SNES South) | OK | Confirm |
 | Start | OK | Confirm |
-| X (SNES North) | Q | Left soft key |
-| L (left shoulder) | Q | Left soft key |
-| Y (SNES West) | E | Right soft key |
-| R (right shoulder) | E | Right soft key |
-| L2 (left trigger) | N | Star (`*`) key |
-| R2 (right trigger) | M | Hash (`#`) key |
-| Select + D-Pad Up / Down / Left / Right | 1 / 2 / 3 / 4 | Number layer (Select held) |
-| Select + A / B / X / Y | 5 / 6 / 7 / 8 | Number layer (Select held) |
-| Select + Start | 9 | Number layer (Select held) |
-| Select + L or R | 0 | Number layer (Select held) |
+| A (SNES East) | Q | Left soft key |
+| B (SNES South) | E | Right soft key |
+| X (SNES North) | N | Star (`*`) key |
+| Y (SNES West) | M | Hash (`#`) key |
+| L3 + D-Pad Up / Down / Left / Right | 1 / 2 / 3 / 4 | Number layer (L3 held) |
+| L3 + A / B / X / Y | 5 / 6 / 7 / 8 | Number layer (L3 held) |
+| L3 + Start | 9 | Number layer (L3 held) |
+| L3 + L | 0 | Number layer (L3 held) |
 
-The last four rows are the **number layer**: hold **Select** as a modifier
-and the chords above type the numeric keypad (guest keys 0–9). Directions
-accept the D-pad and the sticks alike. While Select is held the other pad
-keys are suppressed; release it to restore the normal mapping. Select
-itself sends nothing, so the star key is L2 alone.
+The last four rows are the **number layer**: hold **L3** (left stick click)
+as a modifier and the chords above type the numeric keypad (guest keys 0–9).
+Directions accept the D-pad and the sticks alike. While L3 is held the other
+pad keys are suppressed; release it to restore the normal mapping. L3 itself
+sends nothing. R, Select, L2, R2 and R3 are unused.
 
 ## Current Limitations
 
