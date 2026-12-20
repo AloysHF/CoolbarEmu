@@ -309,7 +309,10 @@ fn main() -> Result<()> {
         warn!("Audio output unavailable; running without sound");
     }
 
-    info!("Controls: arrows/WASD or gamepad move, Enter/F confirms, Q/E soft keys, R resets, Esc exits");
+    info!(
+        "Controls: arrows = directions, Enter = OK, X/Z = left/right soft, \
+         S/A = */#, 0-9 = digits, left mouse = touch; Esc exits"
+    );
     let mut display_scaler = DisplayScaler::new(cli.filter);
     let keyboard = KeyboardMapper::new(&cli.remappings);
     let mut gamepad = GamepadMapper::new(!cli.no_gamepad);
@@ -361,16 +364,6 @@ fn main() -> Result<()> {
         // really changes, so a held on-screen key must not be written as a
         // separate pass after the keyboard released it.
         machine.set_key_bits(keys);
-        if window.is_key_pressed(Key::R, minifb::KeyRepeat::No) {
-            if let Some(audio) = &audio_output {
-                audio.clear();
-            }
-            machine
-                .reset(&archive, cli.instruction_limit)
-                .context("failed to reset CBE application")?;
-            machine.set_orientation(cli.orientation.into());
-            info!("Game reset");
-        }
         machine
             .run_frame(cli.instruction_limit)
             .context("guest screen callback failed")?;
@@ -461,10 +454,6 @@ impl StandaloneAudio {
         if overflow > 0 {
             ring.drain(..overflow);
         }
-    }
-
-    fn clear(&self) {
-        self.ring.lock().unwrap().clear();
     }
 }
 

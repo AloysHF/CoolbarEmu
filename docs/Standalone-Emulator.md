@@ -90,7 +90,6 @@ covers the entire phone keypad.
 | Numeric keypad | 0–9 |
 | Star (`*`) key | S |
 | Hash (`#`) key | A |
-| Reset | R |
 | Exit | Escape |
 
 Each phone key has exactly one default host key; unused keys such as `W`,

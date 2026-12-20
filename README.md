@@ -97,8 +97,8 @@ signatures and configuration keys are not supported.
 - **Save states** — versioned, checksummed machine snapshots
   through the libretro API and the standalone `--save-state` / `--load-state`
   options. New snapshots use version 4, and the emulator also loads version 3.
-- **Reset** — rebuilds the emulator runtime state from the loaded archive
-  (standalone `R` key and libretro `retro_reset`)
+- **Reset** — libretro `retro_reset` rebuilds the emulator runtime state from
+  the loaded archive
 - **Guest memory exposure** — libretro exposes the guest heap and screen
   framebuffer to frontend memory tools
 - **Audio** — WAV/MP3 decoding and MIDI synthesis, stereo mixing, volume
