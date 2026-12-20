@@ -82,10 +82,12 @@ struct Emulator {
     machine: CoolbarMachine,
     instruction_limit: u64,
     stopped: bool,
-    touch_input: bool,
     virtual_keypad: bool,
     /// Guest key currently held by the keypad, merged into each key poll.
     keypad: KeypadHold,
+    /// Last pressed guest framebuffer coordinate, used to release the pointer
+    /// at its last position even when the frontend reports neutral (0, 0).
+    last_pointer: Option<(i32, i32)>,
     content_crc32: u32,
     /// Display size last reported to the frontend, to detect geometry changes
     /// from a live orientation override.
@@ -299,9 +301,9 @@ pub extern "C" fn retro_load_game(info: *const retro_game_info) -> bool {
                     machine,
                     instruction_limit: DEFAULT_INSTRUCTION_LIMIT,
                     stopped: false,
-                    touch_input: true,
                     virtual_keypad: false,
                     keypad: KeypadHold::default(),
+                    last_pointer: None,
                     content_crc32,
                     presented_size,
                     tick_pacer: GuestTickPacer::new(),
@@ -651,7 +653,6 @@ fn register_memory_maps(emulator: &mut Emulator) {
 fn apply_core_options(emulator: &mut Emulator) {
     let options = options::read_core_options(options::get_core_option);
     emulator.machine.set_volume(options.volume);
-    emulator.touch_input = options.touch_input;
     emulator.virtual_keypad = options.virtual_keypad;
     if !emulator.virtual_keypad {
         emulator.keypad.clear();
@@ -661,9 +662,8 @@ fn apply_core_options(emulator: &mut Emulator) {
     emulator.machine.resolve_auto_orientation(&emulator.archive);
     super::logger::set_debug_logging(options.debug_logging);
     log::info!(
-        "Core options applied: volume={} touch_input={} virtual_keypad={} auto_bgm={} debug_logging={} orientation={:?}",
+        "Core options applied: volume={} virtual_keypad={} auto_bgm={} debug_logging={} orientation={:?}",
         options.volume,
-        options.touch_input,
         options.virtual_keypad,
         options.auto_bgm,
         options.debug_logging,
@@ -854,20 +854,14 @@ fn update_pointer(emulator: &mut Emulator) {
     let pressed =
         callbacks::input_state(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED) != 0;
 
-    // No pointer event at all: release any keypad key and leave the guest
-    // pointer untouched, matching the old early-out.
-    if x == 0 && y == 0 && !pressed {
-        emulator.keypad.clear();
-        return;
-    }
-
     let (display_width, display_height) = emulator.machine.display_size();
     let (canvas_width, canvas_height) =
         presented_size_for(&emulator.machine, emulator.virtual_keypad);
     let canvas_x = pointer_to_screen(x as i32, canvas_width as i32);
     let canvas_y = pointer_to_screen(y as i32, canvas_height as i32);
 
-    let key = if emulator.virtual_keypad && pressed && canvas_y >= display_height as i32 {
+    let in_dock = emulator.virtual_keypad && canvas_y >= display_height as i32;
+    let key = if in_dock && pressed {
         Layout::new(display_width, display_height)
             .button_at(canvas_x, canvas_y)
             .map(|button| button.key)
@@ -876,21 +870,25 @@ fn update_pointer(emulator: &mut Emulator) {
     };
     emulator.keypad.set(key);
 
-    if key.is_some() {
-        // A keypad press must not leak through as a guest touch.
-        emulator.machine.set_pointer(0, 0, false);
+    if key.is_some() || in_dock {
+        // A keypad press (or a gap in the dock) must not leak through as a
+        // guest touch, and any earlier touch must be lifted at its last point.
+        let (release_x, release_y) = emulator.last_pointer.take().unwrap_or((0, 0));
+        emulator.machine.set_pointer(release_x, release_y, false);
         return;
     }
-    if canvas_y >= display_height as i32 {
-        // Dock gaps are not guest touches either.
-        emulator.machine.set_pointer(0, 0, false);
-        return;
-    }
-    if !emulator.touch_input {
+    if x == 0 && y == 0 && !pressed && emulator.last_pointer.is_none() {
+        // No held touch and no pointer event: leave the guest pointer alone.
         return;
     }
     let (frame_x, frame_y) = emulator.machine.display_to_framebuffer(canvas_x, canvas_y);
-    emulator.machine.set_pointer(frame_x, frame_y, pressed);
+    if pressed {
+        emulator.machine.set_pointer(frame_x, frame_y, true);
+        emulator.last_pointer = Some((frame_x, frame_y));
+    } else {
+        let (release_x, release_y) = emulator.last_pointer.take().unwrap_or((frame_x, frame_y));
+        emulator.machine.set_pointer(release_x, release_y, false);
+    }
 }
 
 #[no_mangle]
@@ -906,6 +904,7 @@ pub extern "C" fn retro_reset() {
         {
             Ok(()) => {
                 emulator.stopped = false;
+                emulator.last_pointer = None;
                 apply_core_options(emulator);
                 log::info!("Game reset");
             }

@@ -110,8 +110,8 @@ signatures and configuration keys are not supported.
   RetroArch, including menus that consume touch edges while drawing
 - **Libretro integration** — playable libretro core with RGB888 video output,
   RetroPad input, content loading, save states, reset, and memory exposure
-  (core options cover volume, touch input, virtual keypad, auto BGM, screen
-  orientation, and debug logging); landscape titles use the resolved LCD
+  (core options cover volume, virtual keypad, auto BGM, screen orientation,
+  and debug logging); landscape titles use the resolved LCD
   dimensions, matching the standalone frontend
 - **Browser play** — the same libretro core compiled to WebAssembly for
   [EmulatorJS](https://emulatorjs.org): load a `.CBE` application from your own
