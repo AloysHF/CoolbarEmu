@@ -138,10 +138,6 @@ struct Cli {
     #[arg(long)]
     virtual_keypad: bool,
 
-    /// Disable physical gamepad input (keyboard remains available).
-    #[arg(long)]
-    no_gamepad: bool,
-
     /// Run in fullscreen mode.
     #[arg(long)]
     fullscreen: bool,
@@ -315,7 +311,7 @@ fn main() -> Result<()> {
     );
     let mut display_scaler = DisplayScaler::new(cli.filter);
     let keyboard = KeyboardMapper::new(&cli.remappings);
-    let mut gamepad = GamepadMapper::new(!cli.no_gamepad);
+    let mut gamepad = GamepadMapper::new();
     let mut virtual_hold = KeypadHold::default();
     while window.is_open() && !window.is_key_down(Key::Escape) {
         let mut keys = keyboard.bits(&window) | gamepad.bits();
@@ -680,15 +676,6 @@ mod tests {
 
         assert_eq!(cli.remappings.len(), 2);
         assert_eq!(cli.remappings[0].to_string(), "enter:space");
-    }
-
-    #[test]
-    fn no_gamepad_flag_is_parsed() {
-        let defaults = Cli::try_parse_from(["coolbaremu", "game.CBE"]).unwrap();
-        assert!(!defaults.no_gamepad);
-
-        let cli = Cli::try_parse_from(["coolbaremu", "game.CBE", "--no-gamepad"]).unwrap();
-        assert!(cli.no_gamepad);
     }
 
     #[test]

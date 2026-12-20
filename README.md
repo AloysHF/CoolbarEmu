@@ -80,7 +80,6 @@ signatures and configuration keys are not supported.
 - **Key remapping** — rebind any guest key to any host key (`--remap`)
 - **Physical gamepad input** — first connected pad drives guest keys via gilrs,
   RetroPad-compatible mapping, keyboard and pad combine as a logical OR
-  (`--no-gamepad` disables the pad)
 - **Virtual phone keypad** — interactive 3-column keypad dock below the game
   screen, covering all 19 guest keys with pressed-state highlights
   (`--virtual-keypad`; libretro core option `coolbaremu_virtual_keypad`)

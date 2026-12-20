@@ -43,7 +43,6 @@ coolbaremu [OPTIONS] <GAME_PATH>
 | `--system-dir <DIR>` | path | `system` | System directory scanned for `coolbaremu/coolbaremu_orientation.csv` (see [Screen orientation](#screen-orientation)). |
 | `--remap <GUEST_KEY:KEY>` | `GUEST_KEY:KEY` | — | Remap a guest key to a host key. Repeatable. |
 | `--virtual-keypad` | flag | off | Show an interactive phone keypad below the game screen (see [Virtual Keypad](#virtual-keypad)). |
-| `--no-gamepad` | flag | off | Disable physical gamepad input (keyboard remains available). |
 | `--fullscreen` | flag | off | Run in borderless fullscreen. |
 | `--window-backend <BACKEND>` | `auto` \| `x11` \| `wayland` | `auto` | Window backend on Linux/BSD (see [Window backend](#window-backend)). Ignored on Windows and macOS. |
 | `--volume <VOLUME>` | 0–100 | `100` | Audio volume. |
@@ -118,7 +117,7 @@ coolbaremu path/to/game.CBE --remap up:w --remap down:s --remap left:a --remap r
 Physical controllers (Xbox-style pads, DualShock/DualSense, generic USB or
 Bluetooth gamepads) are polled each frame in addition to the keyboard. The
 first connected pad is used; keyboard and gamepad inputs combine as a logical
-OR. Use `--no-gamepad` to force keyboard-only input.
+OR.
 
 Default mapping (RetroPad-compatible, matching the libretro core one-to-one;
 every guest key is reachable exactly once):
@@ -144,9 +143,6 @@ other keys are suppressed; release it to restore the normal mapping. L3
 itself sends nothing. R, L2, R2, L3 without a chord, and Select are unused.
 
 ```bash
-# Keyboard only
-coolbaremu path/to/game.CBE --no-gamepad
-
 # Show the clickable phone keypad below the game
 coolbaremu path/to/game.CBE --virtual-keypad
 ```
@@ -193,8 +189,8 @@ phone-proportioned grid instead of stretching the keys into bars. The dock is
 rendered at native resolution before scaling, so it stays crisp at any window
 size and is included in `--screenshot` output.
 
-The keypad is off by default and is independent of `--no-gamepad`; keyboard
-and physical gamepad input keep working while it is open.
+The keypad is off by default; keyboard and physical gamepad input keep
+working while it is open.
 
 ## Headless Mode
 

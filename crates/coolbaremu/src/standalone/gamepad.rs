@@ -28,20 +28,16 @@ pub struct GamepadMapper {
 }
 
 impl GamepadMapper {
-    pub fn new(enabled: bool) -> Self {
-        let gilrs = if enabled {
-            match Gilrs::new() {
-                Ok(gilrs) => {
-                    log::info!("Gamepad support enabled");
-                    Some(gilrs)
-                }
-                Err(error) => {
-                    log::warn!("Gamepad support unavailable: {error}");
-                    None
-                }
+    pub fn new() -> Self {
+        let gilrs = match Gilrs::new() {
+            Ok(gilrs) => {
+                log::info!("Gamepad support enabled");
+                Some(gilrs)
             }
-        } else {
-            None
+            Err(error) => {
+                log::warn!("Gamepad support unavailable: {error}");
+                None
+            }
         };
         Self { gilrs }
     }
@@ -196,12 +192,6 @@ mod tests {
 
     fn zero_axis(_axis: Axis) -> f32 {
         0.0
-    }
-
-    #[test]
-    fn disabled_mapper_reports_no_keys() {
-        let mut mapper = GamepadMapper::new(false);
-        assert!(mapper.pressed_keys().is_empty());
     }
 
     #[test]
