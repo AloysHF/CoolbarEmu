@@ -138,10 +138,6 @@ struct Cli {
     #[arg(long)]
     virtual_keypad: bool,
 
-    /// Disable physical gamepad input (keyboard remains available).
-    #[arg(long)]
-    no_gamepad: bool,
-
     /// Run in fullscreen mode.
     #[arg(long)]
     fullscreen: bool,
@@ -309,10 +305,13 @@ fn main() -> Result<()> {
         warn!("Audio output unavailable; running without sound");
     }
 
-    info!("Controls: arrows/WASD or gamepad move, Enter/F confirms, Q/E soft keys, R resets, Esc exits");
+    info!(
+        "Controls: arrows = directions, Enter = OK, X/Z = left/right soft, \
+         S/A = */#, 0-9 = digits, left mouse = touch; Esc exits"
+    );
     let mut display_scaler = DisplayScaler::new(cli.filter);
     let keyboard = KeyboardMapper::new(&cli.remappings);
-    let mut gamepad = GamepadMapper::new(!cli.no_gamepad);
+    let mut gamepad = GamepadMapper::new();
     let mut virtual_hold = KeypadHold::default();
     while window.is_open() && !window.is_key_down(Key::Escape) {
         let mut keys = keyboard.bits(&window) | gamepad.bits();
@@ -361,16 +360,6 @@ fn main() -> Result<()> {
         // really changes, so a held on-screen key must not be written as a
         // separate pass after the keyboard released it.
         machine.set_key_bits(keys);
-        if window.is_key_pressed(Key::R, minifb::KeyRepeat::No) {
-            if let Some(audio) = &audio_output {
-                audio.clear();
-            }
-            machine
-                .reset(&archive, cli.instruction_limit)
-                .context("failed to reset CBE application")?;
-            machine.set_orientation(cli.orientation.into());
-            info!("Game reset");
-        }
         machine
             .run_frame(cli.instruction_limit)
             .context("guest screen callback failed")?;
@@ -461,10 +450,6 @@ impl StandaloneAudio {
         if overflow > 0 {
             ring.drain(..overflow);
         }
-    }
-
-    fn clear(&self) {
-        self.ring.lock().unwrap().clear();
     }
 }
 
@@ -691,15 +676,6 @@ mod tests {
 
         assert_eq!(cli.remappings.len(), 2);
         assert_eq!(cli.remappings[0].to_string(), "enter:space");
-    }
-
-    #[test]
-    fn no_gamepad_flag_is_parsed() {
-        let defaults = Cli::try_parse_from(["coolbaremu", "game.CBE"]).unwrap();
-        assert!(!defaults.no_gamepad);
-
-        let cli = Cli::try_parse_from(["coolbaremu", "game.CBE", "--no-gamepad"]).unwrap();
-        assert!(cli.no_gamepad);
     }
 
     #[test]

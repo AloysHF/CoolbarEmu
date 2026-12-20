@@ -88,7 +88,6 @@ apply immediately while a game is running and survive resets.
 | Option | Choices (default first) | Description |
 |---|---|---|
 | Audio Volume (%) | 100 to 0 in steps of 10 | Master playback volume |
-| Touch/Pointer Input | enabled, disabled | Whether mouse/touchscreen taps reach the guest |
 | Virtual Phone Keypad | disabled, enabled | Draw an interactive phone keypad below the guest screen |
 | CPU/HLE Debug Logging | disabled, enabled | Forward debug-level core logs to the frontend log |
 | Auto BGM (packaged MIDI) | disabled, enabled | Play the first packaged MIDI resource when the game never calls the audio manager |
@@ -123,8 +122,7 @@ play them on phones and tablets. Taps and drags reach the guest as phone
 touch events through the RetroArch pointer device, covering both touchscreen
 and mouse input. Landscape titles stay correct automatically: pointer
 coordinates are mapped through the presented display back to guest
-coordinates. Use the **Touch/Pointer Input** core option to turn this off
-when the frontend overlay needs the pointer instead.
+coordinates.
 
 Touch works the same way in the standalone frontend (mouse clicks act as
 touch input).
@@ -144,8 +142,7 @@ the two outer cells of the down row stay empty and the down key keeps the
 same size as every other key. Buttons are hit-tested from the
 same RetroArch pointer device: a press inside the dock writes the guest key
 and suppresses the touch, a drag moves the press between buttons, and a
-release lifts it. Pointer input over the guest screen keeps working normally
-when **Touch/Pointer Input** is also enabled.
+release lifts it. Pointer input over the guest screen keeps working normally.
 
 Keyboard, RetroPad and keypad states are merged into one key mask that is
 written once per frame. The guest only sees a press edge when a key bit really
@@ -153,9 +150,8 @@ changes, so the keypad must not be applied as a separate pass after the
 keyboard: that pass releases every key first, and a single tap would register
 as a new press on every frame the button stayed down.
 
-The option is off by default. It is independent of **Touch/Pointer Input**
-and of RetroPad input, so enabling it never disables a physical gamepad or
-keyboard. Turning it off restores the original geometry on the next frame;
+The option is off by default. It is independent of RetroPad input, so
+enabling it never disables a physical gamepad or keyboard. Turning it off restores the original geometry on the next frame;
 progress and save states are unaffected.
 
 ## Keyboard Input
@@ -167,21 +163,27 @@ uses:
 | Phone input | Keyboard |
 |---|---|
 | Numeric keypad | `0`–`9` |
-| Direction pad | Arrow keys or WASD |
-| Confirm | Enter or F |
-| Left soft key | Q |
-| Right soft key | E |
-| Star (`*`) key | N |
-| Hash (`#`) key | M |
+| Direction pad | Arrow keys |
+| Confirm | Enter |
+| Left soft key | X |
+| Right soft key | Z |
+| Star (`*`) key | S |
+| Hash (`#`) key | A |
 
-**Enable Game Focus first** (default: Scroll Lock). RetroArch binds the
-keyboard to its own hotkeys and RetroPad by default, which captures keys
-before the core sees them; Game Focus suspends those bindings so
-keystrokes reach the core. Alternatively, unbind the conflicting
-keyboard-to-RetroPad and hotkey bindings.
+Every guest key has exactly one keyboard key. These physical keys agree with
+RetroArch's default keyboard-to-RetroPad mapping and the core's RetroPad
+layout below: `X`→A→left soft, `Z`→B→right soft, `S`→X→`*`, `A`→Y→`#`,
+`Enter`→Start→confirm, and the arrow keys→D-pad. RetroArch's other default
+bindings (`Q`→L, `W`→R, `RShift`→Select) are intentionally unused by the
+core, so one physical key never triggers two different guest keys. The digit
+keys `0`–`9` are unbound in RetroArch's default RetroPad map and are read
+directly by the core.
 
-Keyboard and RetroPad combine as a logical OR per key, so either device can
-hold a key at any time.
+**Enable Game Focus first** (default: Scroll Lock) when using keyboard input.
+RetroArch uses some keys for its own hotkeys by default; Game Focus suspends
+those bindings so keystrokes reach the core, while the mapping above still
+matches RetroArch's RetroPad defaults. Keyboard and RetroPad combine as a
+logical OR per key.
 
 ## RetroPad Button Mapping
 
@@ -193,25 +195,21 @@ keys, and the star (`*`) / hash (`#`) keys.
 |---|---|---|
 | D-Pad Up / Left / Right / Down | Up / Left / Right / Down | Direction pad |
 | Left or right stick | Up / Left / Right / Down | Same as the D-pad |
-| A (SNES East) | OK | Confirm |
-| B (SNES South) | OK | Confirm |
 | Start | OK | Confirm |
-| X (SNES North) | Q | Left soft key |
-| L (left shoulder) | Q | Left soft key |
-| Y (SNES West) | E | Right soft key |
-| R (right shoulder) | E | Right soft key |
-| L2 (left trigger) | N | Star (`*`) key |
-| R2 (right trigger) | M | Hash (`#`) key |
-| Select + D-Pad Up / Down / Left / Right | 1 / 2 / 3 / 4 | Number layer (Select held) |
-| Select + A / B / X / Y | 5 / 6 / 7 / 8 | Number layer (Select held) |
-| Select + Start | 9 | Number layer (Select held) |
-| Select + L or R | 0 | Number layer (Select held) |
+| A (SNES East) | Q | Left soft key |
+| B (SNES South) | E | Right soft key |
+| X (SNES North) | N | Star (`*`) key |
+| Y (SNES West) | M | Hash (`#`) key |
+| L3 + D-Pad Up / Down / Left / Right | 1 / 2 / 3 / 4 | Number layer (L3 held) |
+| L3 + A / B / X / Y | 5 / 6 / 7 / 8 | Number layer (L3 held) |
+| L3 + Start | 9 | Number layer (L3 held) |
+| L3 + L | 0 | Number layer (L3 held) |
 
-The last four rows are the **number layer**: hold **Select** as a modifier
-and the chords above type the numeric keypad (guest keys 0–9). Directions
-accept the D-pad and the sticks alike. While Select is held the other pad
-keys are suppressed; release it to restore the normal mapping. Select
-itself sends nothing, so the star key is L2 alone.
+The last four rows are the **number layer**: hold **L3** (left stick click)
+as a modifier and the chords above type the numeric keypad (guest keys 0–9).
+Directions accept the D-pad and the sticks alike. While L3 is held the other
+pad keys are suppressed; release it to restore the normal mapping. L3 itself
+sends nothing. R, Select, L2, R2 and R3 are unused.
 
 ## Current Limitations
 

@@ -80,7 +80,6 @@ signatures and configuration keys are not supported.
 - **Key remapping** — rebind any guest key to any host key (`--remap`)
 - **Physical gamepad input** — first connected pad drives guest keys via gilrs,
   RetroPad-compatible mapping, keyboard and pad combine as a logical OR
-  (`--no-gamepad` disables the pad)
 - **Virtual phone keypad** — interactive 3-column keypad dock below the game
   screen, covering all 19 guest keys with pressed-state highlights
   (`--virtual-keypad`; libretro core option `coolbaremu_virtual_keypad`)
@@ -97,8 +96,8 @@ signatures and configuration keys are not supported.
 - **Save states** — versioned, checksummed machine snapshots
   through the libretro API and the standalone `--save-state` / `--load-state`
   options. New snapshots use version 4, and the emulator also loads version 3.
-- **Reset** — rebuilds the emulator runtime state from the loaded archive
-  (standalone `R` key and libretro `retro_reset`)
+- **Reset** — libretro `retro_reset` rebuilds the emulator runtime state from
+  the loaded archive
 - **Guest memory exposure** — libretro exposes the guest heap and screen
   framebuffer to frontend memory tools
 - **Audio** — WAV/MP3 decoding and MIDI synthesis, stereo mixing, volume
@@ -111,8 +110,8 @@ signatures and configuration keys are not supported.
   RetroArch, including menus that consume touch edges while drawing
 - **Libretro integration** — playable libretro core with RGB888 video output,
   RetroPad input, content loading, save states, reset, and memory exposure
-  (core options cover volume, touch input, virtual keypad, auto BGM, screen
-  orientation, and debug logging); landscape titles use the resolved LCD
+  (core options cover volume, virtual keypad, auto BGM, screen orientation,
+  and debug logging); landscape titles use the resolved LCD
   dimensions, matching the standalone frontend
 - **Browser play** — the same libretro core compiled to WebAssembly for
   [EmulatorJS](https://emulatorjs.org): load a `.CBE` application from your own
@@ -269,9 +268,10 @@ What playing feels like:
   hang-up key codes, so those two cells of the down row stay empty and the
   down key keeps the same size as every other key. Taps on the dock never
   leak through as guest touches.
-- **Gamepad** — one RetroPad-compatible mapping shared by both frontends.
-  Hold **Select** for a number layer: directions 1–4, face buttons 5–8,
-  Start 9, shoulders 0.
+- **Gamepad** — one RetroPad-compatible mapping shared by both frontends:
+  Start confirms, A/B are the left/right soft keys, X/Y are `*`/`#`, and
+  holding **L3** engages the number layer (directions 1–4, face buttons 5–8,
+  Start 9, L 0).
 
 Notes and limits:
 
