@@ -500,7 +500,7 @@ fn load_user_orientation_profile() {
     }
 }
 
-fn input_descriptors() -> [retro_input_descriptor; 11] {
+fn input_descriptors() -> [retro_input_descriptor; 12] {
     [
         retro_input_descriptor {
             port: 0,
@@ -571,6 +571,13 @@ fn input_descriptors() -> [retro_input_descriptor; 11] {
             index: 0,
             id: RETRO_DEVICE_ID_JOYPAD_L3,
             description: c"Number Layer (Hold)".as_ptr(),
+        },
+        retro_input_descriptor {
+            port: 0,
+            device: RETRO_DEVICE_POINTER,
+            index: 0,
+            id: RETRO_DEVICE_ID_POINTER_PRESSED,
+            description: c"Touch / Virtual Keypad".as_ptr(),
         },
         retro_input_descriptor {
             port: 0,
@@ -1261,8 +1268,17 @@ mod tests {
             })
             .collect();
         assert_eq!(labels.len(), 10, "descriptor labels must be unique");
-        assert_eq!(descriptors[10].device, RETRO_DEVICE_NONE);
-        assert!(descriptors[10].description.is_null());
+        assert_eq!(descriptors[10].device, RETRO_DEVICE_POINTER);
+        assert_eq!(descriptors[10].id, RETRO_DEVICE_ID_POINTER_PRESSED);
+        assert_eq!(
+            // SAFETY: non-terminator descriptor points at a literal.
+            unsafe { CStr::from_ptr(descriptors[10].description) }
+                .to_str()
+                .unwrap(),
+            "Touch / Virtual Keypad"
+        );
+        assert_eq!(descriptors[11].device, RETRO_DEVICE_NONE);
+        assert!(descriptors[11].description.is_null());
     }
 
     /// The shared RetroPad layout must expose every guest key exactly once:
