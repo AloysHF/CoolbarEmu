@@ -850,6 +850,23 @@ fn keyboard_key_states(is_pressed: impl Fn(u32) -> bool) -> [(u8, bool); 21] {
     ]
 }
 
+/// Whether RetroArch's default keyboard-to-RetroPad binding for `key` would
+/// make the same physical key trigger a different guest key than the keyboard
+/// table. RetroPad wins so one press never fires two guest keys.
+fn keyboard_conflicts_with_pad(pad: impl Fn(u32) -> bool, key: u32) -> bool {
+    // RetroArch binds W/S/A to RetroPad R/X/Y (right soft, left soft, right
+    // soft) by default; the keyboard table maps them to up/down/left.
+    if key == RETROK_w {
+        pad(RETRO_DEVICE_ID_JOYPAD_R)
+    } else if key == RETROK_s {
+        pad(RETRO_DEVICE_ID_JOYPAD_X)
+    } else if key == RETROK_a {
+        pad(RETRO_DEVICE_ID_JOYPAD_Y)
+    } else {
+        false
+    }
+}
+
 /// Map RetroPad buttons and the keyboard to phone keypad ABI key codes.
 ///
 /// Keyboard, pad and the on-screen keypad combine into one bitmask that is
@@ -862,8 +879,10 @@ fn update_phone_keys(emulator: &mut Emulator) {
     let joypad = |id: u32| callbacks::input_state(0, RETRO_DEVICE_JOYPAD, 0, id) != 0;
     let analog = |index: u32, id: u32| callbacks::input_state(0, RETRO_DEVICE_ANALOG, index, id);
     let pad = retro_pad_key_states(joypad, analog);
-    let keyboard =
-        keyboard_key_states(|key| callbacks::input_state(0, RETRO_DEVICE_KEYBOARD, 0, key) != 0);
+    let keyboard = keyboard_key_states(|key| {
+        callbacks::input_state(0, RETRO_DEVICE_KEYBOARD, 0, key) != 0
+            && !keyboard_conflicts_with_pad(joypad, key)
+    });
     let mut keys = 0u32;
     for (key, pressed) in keyboard {
         let pad_held = pad.iter().any(|(code, down)| *code == key && *down);
@@ -1500,6 +1519,39 @@ mod tests {
                     .collect::<Vec<_>>(),
                 [(guest, true)]
             );
+        }
+    }
+
+    /// RetroArch's default keyboard-to-RetroPad bindings must win over the
+    /// keyboard table when the same physical key would otherwise drive two
+    /// different guest keys.
+    #[test]
+    fn keyboard_conflicts_yield_to_retropad_bindings() {
+        for (key, pad_id) in [
+            (RETROK_w, RETRO_DEVICE_ID_JOYPAD_R),
+            (RETROK_s, RETRO_DEVICE_ID_JOYPAD_X),
+            (RETROK_a, RETRO_DEVICE_ID_JOYPAD_Y),
+        ] {
+            assert!(keyboard_conflicts_with_pad(|id| id == pad_id, key));
+            assert!(!keyboard_conflicts_with_pad(|_| false, key));
+        }
+        // Matching guest-key pairs (Q/L, Enter/Start, arrows/D-pad) and
+        // unbound keys are not conflicts.
+        for key in [
+            RETROK_q,
+            RETROK_e,
+            RETROK_RETURN,
+            RETROK_f,
+            RETROK_d,
+            RETROK_n,
+            RETROK_m,
+            RETROK_UP,
+            RETROK_DOWN,
+            RETROK_LEFT,
+            RETROK_RIGHT,
+            RETROK_0,
+        ] {
+            assert!(!keyboard_conflicts_with_pad(|_| true, key), "{key}");
         }
     }
 

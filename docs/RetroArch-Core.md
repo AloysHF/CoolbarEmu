@@ -183,6 +183,15 @@ keyboard-to-RetroPad and hotkey bindings.
 Keyboard and RetroPad combine as a logical OR per key, so either device can
 hold a key at any time.
 
+RetroArch's default keyboard-to-RetroPad bindings overlap with the direct
+keyboard table on **W**, **S** and **A**: RetroArch maps them to RetroPad
+R (right soft), X (left soft) and Y (right soft), while the keyboard table
+maps them to up, down and left. When both routes are active, RetroPad wins
+for those keys: the direct keyboard contribution is suppressed while the
+matching RetroPad button is held, so one physical key never presses two guest
+keys. With Game Focus enabled (or the conflicting RetroPad binds unbound) the
+WASD table above applies directly.
+
 ## RetroPad Button Mapping
 
 The layout matches the standalone physical gamepad mapping one-to-one. The
