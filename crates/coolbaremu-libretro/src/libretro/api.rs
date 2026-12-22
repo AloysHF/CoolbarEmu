@@ -9,7 +9,7 @@ use super::options;
 use super::types::*;
 use coolbaremu_core::{
     decode_machine, encode_machine, load_orientation_overrides,
-    virtual_keypad::{self, KeypadHold, Layout},
+    virtual_keypad::{self, KeypadHold, KeypadOrientation, Layout},
     CbeArchive, CoolbarMachine, AUDIO_SAMPLE_RATE, DEFAULT_INSTRUCTION_LIMIT, GUEST_FRAME_RATE,
     SERIALIZED_SIZE,
 };
@@ -107,15 +107,34 @@ static mut EMULATOR: Option<Emulator> = None;
 /// With the keypad enabled a portrait screen grows downward (dock below the
 /// game); a landscape screen grows sideways (side rails flanking the centred
 /// game view).
-fn presented_size_for(machine: &CoolbarMachine, virtual_keypad: bool) -> (u32, u32) {
+fn presented_size_for(
+    machine: &CoolbarMachine,
+    virtual_keypad: bool,
+    orientation: KeypadOrientation,
+) -> (u32, u32) {
     let (width, height) = machine.display_size();
     if !virtual_keypad {
         return (width, height);
     }
-    if width > height {
-        (Layout::canvas_width(width, height), height)
+    Layout::with_orientation(width, height, orientation).canvas_size()
+}
+
+/// Ask the frontend which way its display is oriented.
+///
+/// Frontends that do not know (or do not implement the private extension)
+/// leave the layout on the guest screen aspect ratio.
+fn host_keypad_orientation() -> KeypadOrientation {
+    let mut landscape: u32 = 0;
+    if !callbacks::environment(
+        RETRO_ENVIRONMENT_GET_HOST_ORIENTATION,
+        &mut landscape as *mut u32 as *mut c_void,
+    ) {
+        return KeypadOrientation::Auto;
+    }
+    if landscape != 0 {
+        KeypadOrientation::Landscape
     } else {
-        (width, Layout::canvas_height(width, height))
+        KeypadOrientation::Portrait
     }
 }
 
@@ -124,7 +143,13 @@ fn presented_size() -> (u32, u32) {
     unsafe {
         EMULATOR
             .as_ref()
-            .map(|emulator| presented_size_for(&emulator.machine, emulator.virtual_keypad))
+            .map(|emulator| {
+                presented_size_for(
+                    &emulator.machine,
+                    emulator.virtual_keypad,
+                    host_keypad_orientation(),
+                )
+            })
             .unwrap_or((DISPLAY_WIDTH, DISPLAY_HEIGHT))
     }
 }
@@ -320,8 +345,11 @@ pub extern "C" fn retro_load_game(info: *const retro_game_info) -> bool {
                 });
                 if let Some(emulator) = EMULATOR.as_mut() {
                     apply_core_options(emulator);
-                    emulator.presented_size =
-                        presented_size_for(&emulator.machine, emulator.virtual_keypad);
+                    emulator.presented_size = presented_size_for(
+                        &emulator.machine,
+                        emulator.virtual_keypad,
+                        host_keypad_orientation(),
+                    );
                     register_memory_maps(emulator);
                 }
                 true
@@ -374,10 +402,12 @@ pub extern "C" fn retro_run() {
             apply_core_options(emulator);
         }
 
+        let orientation = host_keypad_orientation();
+
         callbacks::input_poll();
         // Pointer first: it resolves the keypad press, then the merged key
         // pass applies keyboard + RetroPad + keypad as one logical OR.
-        update_pointer(emulator);
+        update_pointer(emulator, orientation);
         update_phone_keys(emulator);
 
         if !emulator.stopped {
@@ -392,7 +422,7 @@ pub extern "C" fn retro_run() {
 
         // Publish geometry after guest drawing can resolve the active LCD mode.
         let (presented_width, presented_height) =
-            presented_size_for(&emulator.machine, emulator.virtual_keypad);
+            presented_size_for(&emulator.machine, emulator.virtual_keypad, orientation);
         if (presented_width, presented_height) != emulator.presented_size {
             notify_display_geometry(presented_width, presented_height);
             emulator.presented_size = (presented_width, presented_height);
@@ -404,7 +434,7 @@ pub extern "C" fn retro_run() {
         // With the keypad disabled the canvas is the guest screen itself, so
         // the guest origin is (0, 0) even when the layout would place rails.
         let (display_width, display_height) = emulator.machine.display_size();
-        let layout = Layout::new(display_width, display_height);
+        let layout = Layout::with_orientation(display_width, display_height, orientation);
         let (guest_x, guest_y) = if emulator.virtual_keypad {
             (layout.guest_x() as usize, layout.guest_y() as usize)
         } else {
@@ -422,12 +452,13 @@ pub extern "C" fn retro_run() {
             }
         }
         if emulator.virtual_keypad {
-            virtual_keypad::draw(
+            virtual_keypad::draw_with_orientation(
                 &mut pixels,
                 presented_width,
                 presented_height,
                 display_width,
                 display_height,
+                orientation,
                 emulator.machine.held_keys(),
             );
         }
@@ -868,7 +899,7 @@ fn pointer_to_screen(value: i32, screen_size: i32) -> i32 {
 /// Pointer coordinates arrive in the presented display space and are mapped
 /// back to guest framebuffer coordinates so taps stay correct on the rotated
 /// 400x240 landscape output.
-fn update_pointer(emulator: &mut Emulator) {
+fn update_pointer(emulator: &mut Emulator, orientation: KeypadOrientation) {
     let x = callbacks::input_state(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X);
     let y = callbacks::input_state(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y);
     let pressed =
@@ -876,11 +907,11 @@ fn update_pointer(emulator: &mut Emulator) {
 
     let (display_width, display_height) = emulator.machine.display_size();
     let (canvas_width, canvas_height) =
-        presented_size_for(&emulator.machine, emulator.virtual_keypad);
+        presented_size_for(&emulator.machine, emulator.virtual_keypad, orientation);
     let canvas_x = pointer_to_screen(x as i32, canvas_width as i32);
     let canvas_y = pointer_to_screen(y as i32, canvas_height as i32);
 
-    let layout = Layout::new(display_width, display_height);
+    let layout = Layout::with_orientation(display_width, display_height, orientation);
     let in_keypad = emulator.virtual_keypad && layout.in_keypad_area(canvas_x, canvas_y);
     let key = if in_keypad && pressed {
         layout
@@ -1039,8 +1070,11 @@ pub extern "C" fn retro_unserialize(data: *const c_void, size: usize) -> bool {
                 // apply_core_options re-resolves the display orientation: it is
                 // presentation state skipped by the save-state codec.
                 apply_core_options(emulator);
-                emulator.presented_size =
-                    presented_size_for(&emulator.machine, emulator.virtual_keypad);
+                emulator.presented_size = presented_size_for(
+                    &emulator.machine,
+                    emulator.virtual_keypad,
+                    host_keypad_orientation(),
+                );
                 log::info!("Game state restored");
                 true
             }

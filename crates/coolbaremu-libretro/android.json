@@ -30,7 +30,7 @@
     "pixel_format": "xrgb8888"
   },
   "notes": {
-    "en": "Loads .cbe Coolbar applications. Uses a phone keypad: D-pad, Confirm, soft keys and Select for the number layer. Most titles present a 240x400 portrait screen; landscape titles rotate automatically. An optional coolbaremu/coolbaremu_orientation.csv support file covers titles outside the built-in profile.",
-    "zh": "加载 .cbe 酷吧应用。操作对应手机键盘：方向键、确认键、左右软键，按住 Select 切换数字层。多数游戏为 240x400 竖屏，横屏游戏会自动旋转。可用可选的 coolbaremu/coolbaremu_orientation.csv 支持文件补充内置列表之外的横屏游戏。"
+    "en": "Loads .cbe Coolbar applications. Uses a phone keypad: D-pad, Confirm, soft keys and Select for the number layer. Most titles present a 240x400 portrait screen; landscape titles rotate automatically. The virtual keypad sits below the screen in portrait and moves to side rails when the host display is held in landscape. An optional coolbaremu/coolbaremu_orientation.csv support file covers titles outside the built-in profile.",
+    "zh": "加载 .cbe 酷吧应用。操作对应手机键盘：方向键、确认键、左右软键，按住 Select 切换数字层。多数游戏为 240x400 竖屏，横屏游戏会自动旋转。虚拟键盘在竖屏时位于画面下方，手机横屏时自动移到画面左右两侧。可用可选的 coolbaremu/coolbaremu_orientation.csv 支持文件补充内置列表之外的横屏游戏。"
   }
 }

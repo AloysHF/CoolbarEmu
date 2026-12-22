@@ -8,10 +8,13 @@
 //!
 //! # Orientation
 //!
-//! The layout adapts to the guest screen aspect ratio. A portrait screen draws
-//! a phone-shaped 3x7 grid in a dock below the game. A landscape screen splits
+//! The layout adapts to the screen orientation. A portrait screen draws a
+//! phone-shaped 3x7 grid in a dock below the game. A landscape screen splits
 //! the keys into two side rails flanking the centred game view: directions,
 //! soft keys and OK on the left, the T9 digit pad (and `*`/`#`) on the right.
+//! By default the guest screen's own aspect ratio picks the orientation; a
+//! frontend that knows the host display orientation (a phone held sideways
+//! while a portrait game runs) can override it with [`KeypadOrientation`].
 //! Rendering and hit testing use the same [`Layout`], which keeps the standalone
 //! window and the libretro framebuffer geometry in lockstep.
 
@@ -238,12 +241,27 @@ const MAX_CHIP_ASPECT: i32 = 7; // 7/2 = 3.5
 /// Divisor paired with [`MAX_CHIP_ASPECT`].
 const MAX_CHIP_ASPECT_DIVISOR: i32 = 2;
 
+/// Which way the keypad layout faces.
+///
+/// [`Auto`](Self::Auto) follows the guest screen aspect ratio. Frontends that
+/// know the host display orientation (for example a phone held sideways while
+/// a portrait game runs) override it so the keypad follows the phone instead.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeypadOrientation {
+    /// Pick from the guest screen aspect ratio.
+    #[default]
+    Auto,
+    /// Bottom dock, as on a portrait phone.
+    Portrait,
+    /// Side rails, as on a landscape phone.
+    Landscape,
+}
+
 /// Resolved keypad geometry for one guest screen size, in canvas coordinates.
 ///
 /// Portrait layouts place a 3x7 dock below the guest screen; landscape layouts
-/// place two side rails flanking a centred guest screen. The layout knows its
-/// orientation from the guest aspect ratio, so front ends only pass the guest
-/// screen size.
+/// place two side rails flanking a centred guest screen. The orientation comes
+/// from [`KeypadOrientation`] (guest aspect ratio by default).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
     /// Guest screen width, in pixels.
@@ -285,14 +303,28 @@ fn rail_used_rows(rail: &[[Option<KeypadButton>; LANDSCAPE_COLUMNS]; LANDSCAPE_R
 }
 
 impl Layout {
-    /// Build the layout for a guest screen of `width` x `height` pixels.
+    /// Build the layout for a guest screen of `width` x `height` pixels,
+    /// choosing the orientation from the guest aspect ratio.
     ///
     /// A landscape screen (`width > height`) places keys in two side rails; a
     /// portrait screen keeps the classic dock below the game.
     pub fn new(width: u32, height: u32) -> Self {
+        Self::with_orientation(width, height, KeypadOrientation::Auto)
+    }
+
+    /// Build the layout for a guest screen with an explicit orientation.
+    ///
+    /// `KeypadOrientation::Auto` keeps the guest-aspect choice of
+    /// [`Layout::new`]; the other variants let the host display orientation
+    /// decide how the keypad sits around the guest.
+    pub fn with_orientation(width: u32, height: u32, orientation: KeypadOrientation) -> Self {
         let width = width.max(3) as i32;
         let height = height.max(3) as i32;
-        let landscape = width > height;
+        let landscape = match orientation {
+            KeypadOrientation::Auto => width > height,
+            KeypadOrientation::Portrait => false,
+            KeypadOrientation::Landscape => true,
+        };
         if landscape {
             Self::landscape(width, height)
         } else {
@@ -413,6 +445,12 @@ impl Layout {
     /// Canvas height that fits the guest screen plus the keypad dock.
     pub fn canvas_height(width: u32, height: u32) -> u32 {
         Self::new(width, height).canvas_height as u32
+    }
+
+    /// Canvas size (width, height) that fits the guest screen plus the keypad
+    /// area for this layout's orientation.
+    pub fn canvas_size(&self) -> (u32, u32) {
+        (self.canvas_width as u32, self.canvas_height as u32)
     }
 
     /// Left offset of the guest screen inside the canvas. Zero in portrait;
@@ -594,6 +632,31 @@ pub fn draw(
     guest_height: u32,
     held: u32,
 ) {
+    draw_with_orientation(
+        buffer,
+        canvas_width,
+        canvas_height,
+        guest_width,
+        guest_height,
+        KeypadOrientation::Auto,
+        held,
+    );
+}
+
+/// Draw the keypad for an explicit orientation.
+///
+/// [`draw`] picks the orientation from the guest aspect ratio; frontends that
+/// know the host display orientation pass it here so the drawn layout matches
+/// the canvas and hit-testing layout.
+pub fn draw_with_orientation(
+    buffer: &mut [u32],
+    canvas_width: u32,
+    canvas_height: u32,
+    guest_width: u32,
+    guest_height: u32,
+    orientation: KeypadOrientation,
+    held: u32,
+) {
     let Some(expected) = (canvas_width as usize).checked_mul(canvas_height as usize) else {
         return;
     };
@@ -601,7 +664,7 @@ pub fn draw(
         return;
     }
 
-    let layout = Layout::new(guest_width, guest_height);
+    let layout = Layout::with_orientation(guest_width, guest_height, orientation);
     let width_i32 = canvas_width as i32;
     let canvas_height_i32 = canvas_height as i32;
 
@@ -1282,6 +1345,50 @@ mod tests {
     }
 
     #[test]
+    fn orientation_override_follows_the_host_display() {
+        // A portrait game on a landscape phone: side rails around the 240x400
+        // guest instead of a dock below it.
+        let rails = Layout::with_orientation(240, 400, KeypadOrientation::Landscape);
+        assert!(rails.is_landscape());
+        let (canvas_width, canvas_height) = rails.canvas_size();
+        assert!(canvas_width > canvas_height);
+        assert!(rails.guest_x() > 0);
+        assert_eq!(canvas_height, 400);
+        // The left rail's OK button answers a hit at its centre.
+        let ok = rails.landscape_left_rect(1, 1).unwrap();
+        assert_eq!(
+            rails
+                .button_at(ok.x + ok.width / 2, ok.y + ok.height / 2)
+                .map(|button| button.key),
+            Some(KEY_OK)
+        );
+
+        // A landscape game on a portrait phone: the dock sits below instead.
+        let dock = Layout::with_orientation(400, 240, KeypadOrientation::Portrait);
+        assert!(!dock.is_landscape());
+        assert_eq!(dock.guest_x(), 0);
+        let (canvas_width, canvas_height) = dock.canvas_size();
+        assert_eq!(canvas_width, 400);
+        assert!(canvas_height > 240);
+        let first = dock.button_rect(0, 0).unwrap();
+        assert_eq!(
+            dock.button_at(first.x + first.width / 2, first.y + first.height / 2)
+                .map(|button| button.key),
+            Some(KEY_LEFT_SOFT)
+        );
+
+        // Auto still follows the guest aspect ratio.
+        assert_eq!(
+            Layout::with_orientation(240, 400, KeypadOrientation::Auto),
+            Layout::new(240, 400)
+        );
+        assert_eq!(
+            Layout::with_orientation(400, 240, KeypadOrientation::Auto),
+            Layout::new(400, 240)
+        );
+    }
+
+    #[test]
     fn landscape_guest_area_is_empty_of_keys() {
         let layout = Layout::new(400, 240);
         // A point in the middle of the guest screen is not a keypad hit.
@@ -1321,5 +1428,47 @@ mod tests {
         assert_eq!(left_pixel, COLOR_PANEL, "left rail not painted");
         let right_pixel = frame[120 * canvas_w as usize + (canvas_w - 1) as usize];
         assert_eq!(right_pixel, COLOR_PANEL, "right rail not painted");
+    }
+
+    #[test]
+    fn draw_with_orientation_follows_a_landscape_host() {
+        // A portrait guest on a landscape host still gets the side rails.
+        let (guest_w, guest_h) = (240u32, 320u32);
+        let layout = Layout::with_orientation(guest_w, guest_h, KeypadOrientation::Landscape);
+        let (canvas_w, canvas_h) = layout.canvas_size();
+        assert!(canvas_w > guest_w);
+        let sentinel = 0x0055_6677u32;
+        let mut frame = vec![sentinel; canvas_w as usize * canvas_h as usize];
+        draw_with_orientation(
+            &mut frame,
+            canvas_w,
+            canvas_h,
+            guest_w,
+            guest_h,
+            KeypadOrientation::Landscape,
+            0u32,
+        );
+        let gx = layout.guest_x() as usize;
+        let gy = layout.guest_y() as usize;
+        for y in [gy, gy + guest_h as usize / 2, gy + guest_h as usize - 1] {
+            for x in [gx, gx + guest_w as usize / 2, gx + guest_w as usize - 1] {
+                assert_eq!(
+                    frame[y * canvas_w as usize + x],
+                    sentinel,
+                    "guest pixel {x},{y} was overwritten"
+                );
+            }
+        }
+        let mid = canvas_h as usize / 2;
+        assert_eq!(
+            frame[mid * canvas_w as usize + 1],
+            COLOR_PANEL,
+            "left rail not painted"
+        );
+        assert_eq!(
+            frame[mid * canvas_w as usize + canvas_w as usize - 1],
+            COLOR_PANEL,
+            "right rail not painted"
+        );
     }
 }

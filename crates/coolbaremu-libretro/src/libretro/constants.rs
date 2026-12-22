@@ -76,6 +76,11 @@ pub const RETRO_ENVIRONMENT_SET_MEMORY_MAPS: u32 = 36 | 0x1_0000;
 /// Notification that the presented game geometry (base size or aspect)
 /// changed while content is running.
 pub const RETRO_ENVIRONMENT_SET_GEOMETRY: u32 = 37;
+/// Private extension shared with frontends: ask which way the host display is
+/// oriented. `data` points to a `u32` filled with 0 for portrait and 1 for
+/// landscape. Frontends without support return false, leaving the layout on
+/// the guest screen aspect ratio.
+pub const RETRO_ENVIRONMENT_GET_HOST_ORIENTATION: u32 = 0x2_0000 | 1;
 
 /// Region identifiers.
 pub const RETRO_REGION_NTSC: u32 = 0;
