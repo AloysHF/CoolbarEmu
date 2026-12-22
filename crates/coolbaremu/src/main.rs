@@ -361,8 +361,12 @@ fn main() -> Result<()> {
                 machine.set_pointer(0, 0, false);
             } else {
                 // Map the canvas point back into guest display coordinates.
-                let guest_x = layout.guest_x();
-                let guest_y = layout.guest_y();
+                // Without the keypad the canvas is the guest screen itself.
+                let (guest_x, guest_y) = if cli.virtual_keypad {
+                    (layout.guest_x(), layout.guest_y())
+                } else {
+                    (0, 0)
+                };
                 let (frame_x, frame_y) = machine.display_to_framebuffer(x - guest_x, y - guest_y);
                 machine.set_pointer(frame_x, frame_y, down);
             }
@@ -404,11 +408,15 @@ fn main() -> Result<()> {
             presented_size = (display_width, display_height);
         }
         // Compose the presented frame: the guest view copied at the layout's
-        // guest origin, then the keypad painted around it.
+        // guest origin, then the keypad painted around it. Without the keypad
+        // the canvas is the guest screen itself, so the origin stays (0, 0).
         let mut pixels = vec![0x0010_161C; canvas_width as usize * canvas_height as usize];
         let layout = Layout::new(display_width, display_height);
-        let guest_x = layout.guest_x() as usize;
-        let guest_y = layout.guest_y() as usize;
+        let (guest_x, guest_y) = if cli.virtual_keypad {
+            (layout.guest_x() as usize, layout.guest_y() as usize)
+        } else {
+            (0, 0)
+        };
         let guest_pixels = machine.frame_pixels();
         for (row, guest_row) in guest_pixels.chunks(display_width as usize).enumerate() {
             let dst_start = (row + guest_y) * canvas_width as usize + guest_x;
@@ -559,8 +567,11 @@ fn capture_screenshot(
     let (canvas_width, canvas_height) = canvas_size(display_width, display_height, virtual_keypad);
     let layout = Layout::new(display_width, display_height);
     let mut pixels = vec![0x0010_161C; canvas_width as usize * canvas_height as usize];
-    let guest_x = layout.guest_x() as usize;
-    let guest_y = layout.guest_y() as usize;
+    let (guest_x, guest_y) = if virtual_keypad {
+        (layout.guest_x() as usize, layout.guest_y() as usize)
+    } else {
+        (0, 0)
+    };
     let guest_pixels = machine.frame_pixels();
     for (row, guest_row) in guest_pixels.chunks(display_width as usize).enumerate() {
         let dst_start = (row + guest_y) * canvas_width as usize + guest_x;

@@ -401,10 +401,15 @@ pub extern "C" fn retro_run() {
         // Present the last valid guest framebuffer even after a stop. With the
         // keypad enabled the canvas grows (downwards in portrait, sideways in
         // landscape) and the guest view is copied at the layout's guest origin.
+        // With the keypad disabled the canvas is the guest screen itself, so
+        // the guest origin is (0, 0) even when the layout would place rails.
         let (display_width, display_height) = emulator.machine.display_size();
         let layout = Layout::new(display_width, display_height);
-        let guest_x = layout.guest_x() as usize;
-        let guest_y = layout.guest_y() as usize;
+        let (guest_x, guest_y) = if emulator.virtual_keypad {
+            (layout.guest_x() as usize, layout.guest_y() as usize)
+        } else {
+            (0, 0)
+        };
         let mut pixels = vec![0xFF10_161C; presented_width as usize * presented_height as usize];
         let guest_pixels = emulator.machine.frame_pixels();
         for (row, guest_row) in guest_pixels.chunks(display_width as usize).enumerate() {
@@ -898,9 +903,15 @@ fn update_pointer(emulator: &mut Emulator) {
         // No held touch and no pointer event: leave the guest pointer alone.
         return;
     }
-    // Map the canvas point back into guest display coordinates.
-    let guest_x = canvas_x - layout.guest_x();
-    let guest_y = canvas_y - layout.guest_y();
+    // Map the canvas point back into guest display coordinates. With the
+    // keypad disabled the canvas is the guest screen, so there is no offset.
+    let (guest_offset_x, guest_offset_y) = if emulator.virtual_keypad {
+        (layout.guest_x(), layout.guest_y())
+    } else {
+        (0, 0)
+    };
+    let guest_x = canvas_x - guest_offset_x;
+    let guest_y = canvas_y - guest_offset_y;
     let (frame_x, frame_y) = emulator.machine.display_to_framebuffer(guest_x, guest_y);
     if pressed {
         emulator.machine.set_pointer(frame_x, frame_y, true);
