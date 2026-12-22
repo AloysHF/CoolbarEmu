@@ -21,8 +21,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 const DISPLAY_WIDTH: u32 = 240;
 const DISPLAY_HEIGHT: u32 = 400;
 /// Frontend framebuffer bounds that fit both presented orientations and the
-/// optional phone keypad dock below the guest screen.
-const MAX_DISPLAY_WIDTH: u32 = DISPLAY_HEIGHT;
+/// optional phone keypad. A portrait screen adds a dock below (bounded by
+/// [`MAX_DISPLAY_HEIGHT`]); a landscape screen adds two side rails flanking
+/// the 400 px wide guest view, so [`MAX_DISPLAY_WIDTH`] must cover that
+/// widened canvas.
+const MAX_DISPLAY_WIDTH: u32 = 720;
 const MAX_DISPLAY_HEIGHT: u32 = 700;
 /// Frontend pacing rate reported through the AV info.
 ///
@@ -99,13 +102,20 @@ struct Emulator {
 /// Global emulator instance.
 static mut EMULATOR: Option<Emulator> = None;
 
-/// Guest screen plus the optional keypad dock, in frontend coordinates.
+/// Guest screen plus the optional keypad area, in frontend coordinates.
+///
+/// With the keypad enabled a portrait screen grows downward (dock below the
+/// game); a landscape screen grows sideways (side rails flanking the centred
+/// game view).
 fn presented_size_for(machine: &CoolbarMachine, virtual_keypad: bool) -> (u32, u32) {
     let (width, height) = machine.display_size();
-    if virtual_keypad {
-        (width, Layout::canvas_height(width, height))
+    if !virtual_keypad {
+        return (width, height);
+    }
+    if width > height {
+        (Layout::canvas_width(width, height), height)
     } else {
-        (width, height)
+        (width, Layout::canvas_height(width, height))
     }
 }
 
@@ -381,7 +391,6 @@ pub extern "C" fn retro_run() {
         }
 
         // Publish geometry after guest drawing can resolve the active LCD mode.
-        let (_, display_height) = emulator.machine.display_size();
         let (presented_width, presented_height) =
             presented_size_for(&emulator.machine, emulator.virtual_keypad);
         if (presented_width, presented_height) != emulator.presented_size {
@@ -390,23 +399,29 @@ pub extern "C" fn retro_run() {
         }
 
         // Present the last valid guest framebuffer even after a stop. With the
-        // keypad enabled the frame grows downwards and the guest view stays
-        // pixel-identical at the top.
-        let mut pixels: Vec<u32> = emulator
-            .machine
-            .frame_pixels()
-            .into_iter()
-            .map(|pixel| 0xFF00_0000 | pixel)
-            .collect();
+        // keypad enabled the canvas grows (downwards in portrait, sideways in
+        // landscape) and the guest view is copied at the layout's guest origin.
+        let (display_width, display_height) = emulator.machine.display_size();
+        let layout = Layout::new(display_width, display_height);
+        let guest_x = layout.guest_x() as usize;
+        let guest_y = layout.guest_y() as usize;
+        let mut pixels = vec![0xFF10_161C; presented_width as usize * presented_height as usize];
+        let guest_pixels = emulator.machine.frame_pixels();
+        for (row, guest_row) in guest_pixels.chunks(display_width as usize).enumerate() {
+            let dst_start = (row + guest_y) * presented_width as usize + guest_x;
+            for (dst, src) in pixels[dst_start..dst_start + display_width as usize]
+                .iter_mut()
+                .zip(guest_row.iter().copied())
+            {
+                *dst = 0xFF00_0000 | src;
+            }
+        }
         if emulator.virtual_keypad {
-            pixels.resize(
-                presented_width as usize * presented_height as usize,
-                0xFF10_161C,
-            );
             virtual_keypad::draw(
                 &mut pixels,
                 presented_width,
                 presented_height,
+                display_width,
                 display_height,
                 emulator.machine.held_keys(),
             );
@@ -860,9 +875,10 @@ fn update_pointer(emulator: &mut Emulator) {
     let canvas_x = pointer_to_screen(x as i32, canvas_width as i32);
     let canvas_y = pointer_to_screen(y as i32, canvas_height as i32);
 
-    let in_dock = emulator.virtual_keypad && canvas_y >= display_height as i32;
-    let key = if in_dock && pressed {
-        Layout::new(display_width, display_height)
+    let layout = Layout::new(display_width, display_height);
+    let in_keypad = emulator.virtual_keypad && layout.in_keypad_area(canvas_x, canvas_y);
+    let key = if in_keypad && pressed {
+        layout
             .button_at(canvas_x, canvas_y)
             .map(|button| button.key)
     } else {
@@ -870,9 +886,10 @@ fn update_pointer(emulator: &mut Emulator) {
     };
     emulator.keypad.set(key);
 
-    if key.is_some() || in_dock {
-        // A keypad press (or a gap in the dock) must not leak through as a
-        // guest touch, and any earlier touch must be lifted at its last point.
+    if key.is_some() || in_keypad {
+        // A keypad press (or a gap in the keypad area) must not leak through
+        // as a guest touch, and any earlier touch must be lifted at its last
+        // point.
         let (release_x, release_y) = emulator.last_pointer.take().unwrap_or((0, 0));
         emulator.machine.set_pointer(release_x, release_y, false);
         return;
@@ -881,7 +898,10 @@ fn update_pointer(emulator: &mut Emulator) {
         // No held touch and no pointer event: leave the guest pointer alone.
         return;
     }
-    let (frame_x, frame_y) = emulator.machine.display_to_framebuffer(canvas_x, canvas_y);
+    // Map the canvas point back into guest display coordinates.
+    let guest_x = canvas_x - layout.guest_x();
+    let guest_y = canvas_y - layout.guest_y();
+    let (frame_x, frame_y) = emulator.machine.display_to_framebuffer(guest_x, guest_y);
     if pressed {
         emulator.machine.set_pointer(frame_x, frame_y, true);
         emulator.last_pointer = Some((frame_x, frame_y));

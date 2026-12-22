@@ -1,14 +1,19 @@
 //! Interactive virtual phone keypad shared by the standalone frontend and the
 //! libretro core.
 //!
-//! The keypad is a phone-shaped 3x7 grid drawn below the guest screen. It
-//! exposes exactly the eighteen guest keys the Coolbar ABI defines: digits
-//! 0-9, left/right soft keys, OK, the four directions, and `*`/`#`. The guest
-//! has no separate call or hang-up key codes, so those two cells of the
+//! The keypad exposes exactly the eighteen guest keys the Coolbar ABI defines:
+//! digits 0-9, left/right soft keys, OK, the four directions, and `*`/`#`. The
+//! guest has no separate call or hang-up key codes, so those two cells of the
 //! down-arrow row stay empty rather than holding invented buttons.
 //!
-//! Rendering and hit testing use the same [`Layout`], which keeps the
-//! standalone window and the libretro framebuffer geometry in lockstep.
+//! # Orientation
+//!
+//! The layout adapts to the guest screen aspect ratio. A portrait screen draws
+//! a phone-shaped 3x7 grid in a dock below the game. A landscape screen splits
+//! the keys into two side rails flanking the centred game view: directions,
+//! soft keys and OK on the left, the T9 digit pad (and `*`/`#`) on the right.
+//! Rendering and hit testing use the same [`Layout`], which keeps the standalone
+//! window and the libretro framebuffer geometry in lockstep.
 
 /// Guest key code for the left soft key.
 pub const KEY_LEFT_SOFT: u8 = 12;
@@ -29,9 +34,9 @@ pub const KEY_STAR: u8 = 19;
 /// Guest key code for `#`.
 pub const KEY_HASH: u8 = 20;
 
-/// Number of keypad columns.
+/// Number of keypad columns in the portrait grid.
 pub const COLUMNS: usize = 3;
-/// Number of keypad rows.
+/// Number of keypad rows in the portrait grid.
 ///
 /// Seven rows keep the reference phone's shape: soft keys and up, left/OK/
 /// right, down alone on its row, then the three T9 digit rows and `*`/0/`#`.
@@ -67,6 +72,38 @@ pub const BUTTONS: [[Option<KeypadButton>; COLUMNS]; ROWS] = [
         button(KEY_RIGHT, ">"),
     ],
     [EMPTY, button(KEY_DOWN, "v"), EMPTY],
+    [button(1, "1"), button(2, "2"), button(3, "3")],
+    [button(4, "4"), button(5, "5"), button(6, "6")],
+    [button(7, "7"), button(8, "8"), button(9, "9")],
+    [button(KEY_STAR, "*"), button(0, "0"), button(KEY_HASH, "#")],
+];
+
+/// Columns in each landscape side rail.
+const LANDSCAPE_COLUMNS: usize = 3;
+/// Rows in each landscape side rail.
+const LANDSCAPE_ROWS: usize = 4;
+
+/// Left side rail of the landscape layout: the four directions, soft keys and
+/// OK in a 3x4 grid. The call/hang-up slots stay empty because the guest has
+/// no such key codes.
+const LANDSCAPE_LEFT: [[Option<KeypadButton>; LANDSCAPE_COLUMNS]; LANDSCAPE_ROWS] = [
+    [
+        button(KEY_LEFT_SOFT, "L"),
+        button(KEY_UP, "^"),
+        button(KEY_RIGHT_SOFT, "R"),
+    ],
+    [
+        button(KEY_LEFT, "<"),
+        button(KEY_OK, "OK"),
+        button(KEY_RIGHT, ">"),
+    ],
+    [EMPTY, button(KEY_DOWN, "v"), EMPTY],
+    [EMPTY, EMPTY, EMPTY],
+];
+
+/// Right side rail of the landscape layout: the T9 digit pad plus `*`/`#` in
+/// a 3x4 grid.
+const LANDSCAPE_RIGHT: [[Option<KeypadButton>; LANDSCAPE_COLUMNS]; LANDSCAPE_ROWS] = [
     [button(1, "1"), button(2, "2"), button(3, "3")],
     [button(4, "4"), button(5, "5"), button(6, "6")],
     [button(7, "7"), button(8, "8"), button(9, "9")],
@@ -194,35 +231,71 @@ impl Rect {
     }
 }
 
-/// Largest chip width-to-height ratio. Without this cap a 400 px wide
-/// landscape canvas turns the chips into flat bars; capping them centres the
-/// grid and keeps the keys close to phone proportions.
+/// Largest chip width-to-height ratio. Without this cap a wide landscape
+/// canvas turns the chips into flat bars; capping them centres the grid and
+/// keeps the keys close to phone proportions.
 const MAX_CHIP_ASPECT: i32 = 7; // 7/2 = 3.5
 /// Divisor paired with [`MAX_CHIP_ASPECT`].
 const MAX_CHIP_ASPECT_DIVISOR: i32 = 2;
 
-/// Resolved keypad geometry for one canvas width and guest-screen height.
+/// Resolved keypad geometry for one guest screen size, in canvas coordinates.
+///
+/// Portrait layouts place a 3x7 dock below the guest screen; landscape layouts
+/// place two side rails flanking a centred guest screen. The layout knows its
+/// orientation from the guest aspect ratio, so front ends only pass the guest
+/// screen size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
-    width: i32,
-    dock_y: i32,
-    dock_height: i32,
+    /// Guest screen width, in pixels.
+    guest_width: i32,
+    /// Guest screen height, in pixels.
+    guest_height: i32,
+    /// Whether this is a landscape (side-rail) layout.
+    landscape: bool,
+    /// Canvas width: guest width (portrait) or guest width plus both rails.
+    canvas_width: i32,
+    /// Canvas height: guest height plus dock (portrait) or guest height.
+    canvas_height: i32,
+    /// Left offset of the guest screen inside the canvas (rail width on the
+    /// left when landscape, zero otherwise).
+    guest_x: i32,
+    /// Margin around the key area.
     margin: i32,
+    /// Gap between adjacent keys.
     gap: i32,
-    origin_x: i32,
+    /// Chip width.
     key_width: i32,
+    /// Chip height.
     key_height: i32,
+    /// Left edge of the portrait grid, or zero in landscape.
+    origin_x: i32,
+    /// Top edge of the portrait dock, or zero in landscape.
+    dock_y: i32,
 }
 
 impl Layout {
-    /// Build the layout for a canvas of `width` pixels with the guest screen
-    /// occupying everything above `dock_y`.
-    pub fn new(width: u32, dock_y: u32) -> Self {
-        let metrics = Metrics::for_width(width);
+    /// Build the layout for a guest screen of `width` x `height` pixels.
+    ///
+    /// A landscape screen (`width > height`) places keys in two side rails; a
+    /// portrait screen keeps the classic dock below the game.
+    pub fn new(width: u32, height: u32) -> Self {
+        let width = width.max(3) as i32;
+        let height = height.max(3) as i32;
+        let landscape = width > height;
+        if landscape {
+            Self::landscape(width, height)
+        } else {
+            Self::portrait(width, height)
+        }
+    }
+
+    /// Portrait geometry: a 3x7 grid in a dock below the guest screen.
+    fn portrait(guest_width: i32, guest_height: i32) -> Self {
+        let metrics = Metrics::for_width(guest_width as u32);
         // Never let the dock grow taller than the guest screen it sits under.
         // Landscape titles are wider, which would otherwise produce 40 px keys
         // and a dock taller than the game itself.
-        let available = dock_y as i32 - 2 * metrics.margin - (ROWS as i32 - 1) * metrics.gap;
+        let available = guest_height - 2 * metrics.margin - (ROWS as i32 - 1) * metrics.gap;
         let key_height = if available > 0 {
             metrics.key_height.min((available / ROWS as i32).max(20))
         } else {
@@ -236,39 +309,121 @@ impl Layout {
         let dock_height =
             2 * metrics.margin + ROWS as i32 * key_height + (ROWS as i32 - 1) * metrics.gap;
         Self {
-            width: width.max(3) as i32,
-            dock_y: dock_y as i32,
-            dock_height,
+            guest_width,
+            guest_height,
+            landscape: false,
+            canvas_width: guest_width,
+            canvas_height: guest_height + dock_height,
+            guest_x: 0,
             margin: metrics.margin,
             gap: metrics.gap,
-            origin_x: ((width.max(3) as i32 - grid_width) / 2).max(metrics.margin),
             key_width,
             key_height,
+            origin_x: ((guest_width - grid_width) / 2).max(metrics.margin),
+            dock_y: guest_height,
         }
     }
 
-    /// Height of the keypad dock for a canvas `width` and guest height.
-    pub fn dock_height(width: u32, display_height: u32) -> u32 {
-        Self::new(width, display_height).height().max(1) as u32
+    /// Landscape geometry: two 3x4 side rails flanking the centred guest
+    /// screen.
+    fn landscape(guest_width: i32, guest_height: i32) -> Self {
+        // Each rail is a 3x4 grid. Size chips from the guest screen height so
+        // the four rows fit without overflowing, then keep them near-square so
+        // the rails stay compact and readable.
+        let margin = (guest_height / 40).clamp(2, 8);
+        let gap = (guest_height / 80).clamp(1, 4);
+        let rows = LANDSCAPE_ROWS as i32;
+        let available = guest_height - 2 * margin - (rows - 1) * gap;
+        let key_height = if available > 0 {
+            (available / rows).clamp(10, 44)
+        } else {
+            10
+        };
+        // Near-square chips; the three columns must fit inside a rail that
+        // stays a small fraction of the guest screen width.
+        let key_width = key_height.clamp(14, 48).min((guest_height / 2) - margin);
+
+        let rail_grid_width =
+            LANDSCAPE_COLUMNS as i32 * key_width + (LANDSCAPE_COLUMNS as i32 - 1) * gap;
+        let rail_width = 2 * margin + rail_grid_width;
+        let canvas_width = guest_width + 2 * rail_width;
+        Self {
+            guest_width,
+            guest_height,
+            landscape: true,
+            canvas_width,
+            canvas_height: guest_height,
+            guest_x: rail_width,
+            margin,
+            gap,
+            key_width,
+            key_height,
+            origin_x: 0,
+            dock_y: 0,
+        }
+    }
+
+    /// Height of the keypad dock for a guest `width` x `height`.
+    ///
+    /// In landscape there is no dock; the returned value is zero and the
+    /// canvas grows sideways instead.
+    pub fn dock_height(width: u32, height: u32) -> u32 {
+        let layout = Self::new(width, height);
+        if layout.landscape {
+            0
+        } else {
+            layout.canvas_height - layout.guest_height
+        }
+        .max(1) as u32
+    }
+
+    /// Canvas width that fits the guest screen plus the keypad area.
+    pub fn canvas_width(width: u32, height: u32) -> u32 {
+        Self::new(width, height).canvas_width as u32
     }
 
     /// Canvas height that fits the guest screen plus the keypad dock.
-    pub fn canvas_height(width: u32, display_height: u32) -> u32 {
-        display_height.saturating_add(Self::dock_height(width, display_height))
+    pub fn canvas_height(width: u32, height: u32) -> u32 {
+        Self::new(width, height).canvas_height as u32
     }
 
-    /// Top edge of the dock in canvas coordinates.
+    /// Left offset of the guest screen inside the canvas. Zero in portrait;
+    /// the left rail width in landscape.
+    pub fn guest_x(&self) -> i32 {
+        self.guest_x
+    }
+
+    /// Top edge of the guest screen inside the canvas. Always zero.
+    pub fn guest_y(&self) -> i32 {
+        0
+    }
+
+    /// Whether this layout places keys in side rails (landscape).
+    pub fn is_landscape(&self) -> bool {
+        self.landscape
+    }
+
+    /// Top edge of the dock in canvas coordinates (portrait only).
     pub fn dock_y(&self) -> i32 {
         self.dock_y
     }
 
-    /// Dock height in pixels.
+    /// Dock height in pixels (portrait only).
     pub fn height(&self) -> i32 {
-        self.dock_height
+        self.canvas_height - self.guest_height
     }
 
-    /// Rectangle occupied by the button at `row`/`column`.
+    /// Width of the canvas this layout was built for.
+    pub fn width(&self) -> i32 {
+        self.canvas_width
+    }
+
+    /// Rectangle occupied by the button at `row`/`column` in the portrait grid.
+    /// Returns `None` in landscape layouts.
     pub fn button_rect(&self, row: usize, column: usize) -> Option<Rect> {
+        if self.landscape {
+            return None;
+        }
         if row >= ROWS || column >= COLUMNS {
             return None;
         }
@@ -280,9 +435,39 @@ impl Layout {
         })
     }
 
+    /// Rectangle of the button at `row`/`column` in the left landscape rail.
+    fn landscape_left_rect(&self, row: usize, column: usize) -> Option<Rect> {
+        if row >= LANDSCAPE_ROWS || column >= LANDSCAPE_COLUMNS {
+            return None;
+        }
+        Some(Rect {
+            x: self.margin + column as i32 * (self.key_width + self.gap),
+            y: self.margin + row as i32 * (self.key_height + self.gap),
+            width: self.key_width,
+            height: self.key_height,
+        })
+    }
+
+    /// Rectangle of the button at `row`/`column` in the right landscape rail.
+    fn landscape_right_rect(&self, row: usize, column: usize) -> Option<Rect> {
+        if row >= LANDSCAPE_ROWS || column >= LANDSCAPE_COLUMNS {
+            return None;
+        }
+        let right_origin_x = self.guest_x + self.guest_width + self.margin;
+        Some(Rect {
+            x: right_origin_x + column as i32 * (self.key_width + self.gap),
+            y: self.margin + row as i32 * (self.key_height + self.gap),
+            width: self.key_width,
+            height: self.key_height,
+        })
+    }
+
     /// Resolve a canvas point to the button under it, if any.
     pub fn button_at(&self, x: i32, y: i32) -> Option<KeypadButton> {
-        if y < self.dock_y || y >= self.dock_y + self.dock_height {
+        if self.landscape {
+            return self.landscape_button_at(x, y);
+        }
+        if y < self.dock_y || y >= self.dock_y + self.height() {
             return None;
         }
         for (row, row_buttons) in BUTTONS.iter().enumerate() {
@@ -301,9 +486,46 @@ impl Layout {
         None
     }
 
-    /// Width of the canvas this layout was built for.
-    pub fn width(&self) -> i32 {
-        self.width
+    /// Hit-test the two landscape rails.
+    fn landscape_button_at(&self, x: i32, y: i32) -> Option<KeypadButton> {
+        for (row, row_buttons) in LANDSCAPE_LEFT.iter().enumerate() {
+            for (column, button) in row_buttons.iter().enumerate() {
+                let Some(button) = button else {
+                    continue;
+                };
+                if self
+                    .landscape_left_rect(row, column)
+                    .is_some_and(|rect| rect.contains(x, y))
+                {
+                    return Some(*button);
+                }
+            }
+        }
+        for (row, row_buttons) in LANDSCAPE_RIGHT.iter().enumerate() {
+            for (column, button) in row_buttons.iter().enumerate() {
+                let Some(button) = button else {
+                    continue;
+                };
+                if self
+                    .landscape_right_rect(row, column)
+                    .is_some_and(|rect| rect.contains(x, y))
+                {
+                    return Some(*button);
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether `(x, y)` lies inside the keypad area (rail or dock), including
+    /// gaps. Front ends use this to decide whether a tap belongs to the keypad
+    /// or should fall through to the guest screen.
+    pub fn in_keypad_area(&self, x: i32, y: i32) -> bool {
+        if self.landscape {
+            x < self.guest_x || x >= self.guest_x + self.guest_width
+        } else {
+            y >= self.dock_y
+        }
     }
 }
 
@@ -331,50 +553,67 @@ impl Metrics {
     }
 }
 
-/// Draw the keypad into `buffer`, which must hold `width * canvas_height`
-/// XRGB8888 pixels. `dock_y` is the guest screen height; pixels above it are
-/// left untouched so the game view stays intact.
-pub fn draw(buffer: &mut [u32], width: u32, canvas_height: u32, dock_y: u32, held: u32) {
-    let Some(expected) = (width as usize).checked_mul(canvas_height as usize) else {
+/// Draw the keypad area into `buffer`, which must hold
+/// `canvas_width * canvas_height` XRGB8888 pixels. `guest_width` x
+/// `guest_height` is the guest screen size; the guest frame must already be
+/// copied into the canvas at [`Layout::guest_x`]/[`Layout::guest_y`]. The
+/// keypad area is painted around it, leaving the guest pixels untouched.
+pub fn draw(
+    buffer: &mut [u32],
+    canvas_width: u32,
+    canvas_height: u32,
+    guest_width: u32,
+    guest_height: u32,
+    held: u32,
+) {
+    let Some(expected) = (canvas_width as usize).checked_mul(canvas_height as usize) else {
         return;
     };
-    if width == 0 || canvas_height == 0 || buffer.len() < expected {
+    if canvas_width == 0 || canvas_height == 0 || buffer.len() < expected {
         return;
     }
 
-    let layout = Layout::new(width, dock_y);
-    let width_i32 = width as i32;
+    let layout = Layout::new(guest_width, guest_height);
+    let width_i32 = canvas_width as i32;
     let canvas_height_i32 = canvas_height as i32;
 
+    if layout.landscape {
+        draw_landscape(buffer, width_i32, canvas_height_i32, &layout, held);
+    } else {
+        draw_portrait(buffer, width_i32, canvas_height_i32, &layout, held);
+    }
+}
+
+fn draw_portrait(buffer: &mut [u32], width: i32, height: i32, layout: &Layout, held: u32) {
     fill_rect(
         buffer,
-        width_i32,
-        canvas_height_i32,
+        width,
+        height,
         0,
         layout.dock_y,
-        width_i32,
-        layout.dock_height,
+        width,
+        layout.height(),
         COLOR_PANEL,
     );
     // A light rule plus a dark line under it makes the dock read as a recess
     // cut below the screen instead of a flat band.
     fill_rect(
         buffer,
-        width_i32,
-        canvas_height_i32,
+        width,
+        height,
         0,
         layout.dock_y,
-        width_i32,
+        width,
         1,
         COLOR_PANEL_RULE,
     );
     fill_rect(
         buffer,
-        width_i32,
-        canvas_height_i32,
+        width,
+        height,
         0,
         layout.dock_y + 1,
-        width_i32,
+        width,
         1,
         COLOR_PANEL_INNER_SHADOW,
     );
@@ -389,8 +628,94 @@ pub fn draw(buffer: &mut [u32], width: u32, canvas_height: u32, dock_y: u32, hel
             };
             draw_chip(
                 buffer,
-                width_i32,
-                canvas_height_i32,
+                width,
+                height,
+                rect,
+                button.label,
+                held & (1 << button.key) != 0,
+                style(button.key),
+            );
+        }
+    }
+}
+
+fn draw_landscape(buffer: &mut [u32], width: i32, height: i32, layout: &Layout, held: u32) {
+    // Paint both rails' background, leaving the centred guest area untouched.
+    fill_rect(
+        buffer,
+        width,
+        height,
+        0,
+        0,
+        layout.guest_x,
+        height,
+        COLOR_PANEL,
+    );
+    let right_x = layout.guest_x + layout.guest_width;
+    fill_rect(
+        buffer,
+        width,
+        height,
+        right_x,
+        0,
+        width - right_x,
+        height,
+        COLOR_PANEL,
+    );
+    // A light rule on the inner edge of each rail marks the boundary with the
+    // game view.
+    fill_rect(
+        buffer,
+        width,
+        height,
+        layout.guest_x - 1,
+        0,
+        1,
+        height,
+        COLOR_PANEL_RULE,
+    );
+    fill_rect(
+        buffer,
+        width,
+        height,
+        right_x,
+        0,
+        1,
+        height,
+        COLOR_PANEL_RULE,
+    );
+
+    for (row, row_buttons) in LANDSCAPE_LEFT.iter().enumerate() {
+        for (column, button) in row_buttons.iter().enumerate() {
+            let Some(button) = button else {
+                continue;
+            };
+            let Some(rect) = layout.landscape_left_rect(row, column) else {
+                continue;
+            };
+            draw_chip(
+                buffer,
+                width,
+                height,
+                rect,
+                button.label,
+                held & (1 << button.key) != 0,
+                style(button.key),
+            );
+        }
+    }
+    for (row, row_buttons) in LANDSCAPE_RIGHT.iter().enumerate() {
+        for (column, button) in row_buttons.iter().enumerate() {
+            let Some(button) = button else {
+                continue;
+            };
+            let Some(rect) = layout.landscape_right_rect(row, column) else {
+                continue;
+            };
+            draw_chip(
+                buffer,
+                width,
+                height,
                 rect,
                 button.label,
                 held & (1 << button.key) != 0,
@@ -728,7 +1053,7 @@ mod tests {
     fn draw_leaves_the_guest_area_untouched() {
         let canvas = Layout::canvas_height(240, 400);
         let mut frame = vec![0x0012_3456; 240 * canvas as usize];
-        draw(&mut frame, 240, canvas, 400, ALL_KEYS);
+        draw(&mut frame, 240, canvas, 240, 400, ALL_KEYS);
         assert!(frame[..240 * 400].iter().all(|&pixel| pixel == 0x0012_3456));
     }
 
@@ -736,7 +1061,7 @@ mod tests {
     fn draw_uses_every_pressed_accent() {
         let canvas = Layout::canvas_height(240, 400);
         let mut frame = vec![0; 240 * canvas as usize];
-        draw(&mut frame, 240, canvas, 400, ALL_KEYS);
+        draw(&mut frame, 240, canvas, 240, 400, ALL_KEYS);
         for color in [
             COLOR_SOFT_PRESSED,
             COLOR_OK_PRESSED,
@@ -752,7 +1077,7 @@ mod tests {
     fn idle_labels_use_group_colors() {
         let canvas = Layout::canvas_height(240, 400);
         let mut frame = vec![0; 240 * canvas as usize];
-        draw(&mut frame, 240, canvas, 400, 0);
+        draw(&mut frame, 240, canvas, 240, 400, 0);
         for color in [
             COLOR_LABEL_DIGIT,
             COLOR_LABEL_SOFT,
@@ -768,7 +1093,7 @@ mod tests {
     fn empty_down_row_cells_stay_panel_colored() {
         let canvas = Layout::canvas_height(240, 400);
         let mut frame = vec![0; 240 * canvas as usize];
-        draw(&mut frame, 240, canvas, 400, 0);
+        draw(&mut frame, 240, canvas, 240, 400, 0);
         let layout = Layout::new(240, 400);
         for column in [0, 2] {
             let cell = layout.button_rect(2, column).unwrap();
@@ -788,7 +1113,7 @@ mod tests {
     fn dock_edge_is_marked() {
         let canvas = Layout::canvas_height(240, 400);
         let mut frame = vec![0; 240 * canvas as usize];
-        draw(&mut frame, 240, canvas, 400, 0);
+        draw(&mut frame, 240, canvas, 240, 400, 0);
         assert_eq!(frame[400 * 240], COLOR_PANEL_RULE);
         assert_eq!(frame[401 * 240], COLOR_PANEL_INNER_SHADOW);
     }
@@ -800,19 +1125,20 @@ mod tests {
             &mut short,
             240,
             Layout::canvas_height(240, 400),
+            240,
             400,
             ALL_KEYS,
         );
         assert!(short.iter().all(|&pixel| pixel == 0x0012_3456));
 
         let mut empty = Vec::new();
-        draw(&mut empty, 0, 0, 0, ALL_KEYS);
+        draw(&mut empty, 0, 0, 0, 0, ALL_KEYS);
         assert!(empty.is_empty());
     }
 
     #[test]
-    fn wide_canvases_keep_chips_proportional_and_centred() {
-        for (width, display_height) in [(240, 400), (400, 240)] {
+    fn portrait_canvases_keep_chips_proportional_and_centred() {
+        for (width, display_height) in [(240, 400), (320, 480)] {
             let layout = Layout::new(width, display_height);
             let first = layout.button_rect(0, 0).unwrap();
             let last = layout.button_rect(0, COLUMNS - 1).unwrap();
@@ -833,7 +1159,7 @@ mod tests {
 
     #[test]
     fn dock_height_is_stable_across_typical_sizes() {
-        for (width, display_height) in [(160, 240), (240, 400), (400, 240)] {
+        for (width, display_height) in [(160, 240), (240, 400), (240, 320)] {
             let dock = Layout::dock_height(width, display_height);
             assert!(dock >= 150, "{width}x{display_height} dock {dock}");
             assert!(
@@ -845,5 +1171,84 @@ mod tests {
                 display_height + dock
             );
         }
+    }
+
+    #[test]
+    fn landscape_uses_side_rails_and_centres_the_guest() {
+        let layout = Layout::new(400, 240);
+        assert!(layout.is_landscape());
+        // The guest screen is centred: the left rail is narrower than the
+        // guest width, and the canvas is wider than the guest.
+        assert!(layout.guest_x() > 0);
+        assert!(layout.width() > 400);
+        // Canvas height equals the guest height (no dock below).
+        assert_eq!(Layout::canvas_height(400, 240), 240);
+        // Every landscape key hits its own centre.
+        for (row, row_buttons) in LANDSCAPE_LEFT.iter().enumerate() {
+            for (column, button) in row_buttons.iter().enumerate() {
+                let Some(button) = button else {
+                    continue;
+                };
+                let rect = layout.landscape_left_rect(row, column).unwrap();
+                let hit = layout
+                    .button_at(rect.x + rect.width / 2, rect.y + rect.height / 2)
+                    .expect("left rail centre must hit");
+                assert_eq!(hit.key, button.key, "left rail {row} {column}");
+            }
+        }
+        for (row, row_buttons) in LANDSCAPE_RIGHT.iter().enumerate() {
+            for (column, button) in row_buttons.iter().enumerate() {
+                let Some(button) = button else {
+                    continue;
+                };
+                let rect = layout.landscape_right_rect(row, column).unwrap();
+                let hit = layout
+                    .button_at(rect.x + rect.width / 2, rect.y + rect.height / 2)
+                    .expect("right rail centre must hit");
+                assert_eq!(hit.key, button.key, "right rail {row} {column}");
+            }
+        }
+    }
+
+    #[test]
+    fn landscape_guest_area_is_empty_of_keys() {
+        let layout = Layout::new(400, 240);
+        // A point in the middle of the guest screen is not a keypad hit.
+        let mid_x = layout.guest_x() + layout.guest_width / 2;
+        assert_eq!(layout.button_at(mid_x, 120), None);
+        assert!(!layout.in_keypad_area(mid_x, 120));
+        // A point inside the left rail is in the keypad area.
+        assert!(layout.in_keypad_area(2, 120));
+        // A point inside the right rail is in the keypad area.
+        assert!(layout.in_keypad_area(layout.width() - 2, 120));
+    }
+
+    #[test]
+    fn landscape_draw_fills_rails_and_leaves_guest_clear() {
+        let (guest_w, guest_h) = (400u32, 240u32);
+        let canvas_w = Layout::canvas_width(guest_w, guest_h);
+        let canvas_h = Layout::canvas_height(guest_w, guest_h);
+        let mut frame = vec![0x0055_6677; canvas_w as usize * canvas_h as usize];
+        draw(&mut frame, canvas_w, canvas_h, guest_w, guest_h, ALL_KEYS);
+        let layout = Layout::new(guest_w, guest_h);
+        // The guest area must still hold the sentinel (untouched).
+        for y in [0, 120, 239] {
+            for x in [
+                layout.guest_x(),
+                layout.guest_x() + layout.guest_width / 2,
+                layout.guest_x() + layout.guest_width - 1,
+            ] {
+                assert_eq!(
+                    frame[y as usize * canvas_w as usize + x as usize],
+                    0x0055_6677,
+                    "guest pixel {x},{y} was overwritten"
+                );
+            }
+        }
+        // The rails are painted panel color (not sentinel) somewhere.
+        let left_pixel = frame[120 * canvas_w as usize + 1];
+        assert_eq!(left_pixel, COLOR_PANEL, "left rail not painted");
+        let right_pixel = frame[120 * canvas_w as usize + (canvas_w - 1) as usize];
+        assert_eq!(right_pixel, COLOR_PANEL, "right rail not painted");
     }
 }
