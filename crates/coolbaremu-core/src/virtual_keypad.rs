@@ -271,6 +271,17 @@ pub struct Layout {
     origin_x: i32,
     /// Top edge of the portrait dock, or zero in landscape.
     dock_y: i32,
+    /// Top edge of the left and right landscape rails. Each rail is vertically
+    /// centred in the guest height, so a rail with fewer used rows (the left
+    /// one) sits in the middle instead of hugging the top edge.
+    rail_top: [i32; 2],
+}
+
+/// Number of leading rows a landscape rail actually uses.
+fn rail_used_rows(rail: &[[Option<KeypadButton>; LANDSCAPE_COLUMNS]; LANDSCAPE_ROWS]) -> i32 {
+    rail.iter()
+        .rposition(|row| row.iter().any(Option::is_some))
+        .map_or(0, |row| row as i32 + 1)
 }
 
 impl Layout {
@@ -321,6 +332,7 @@ impl Layout {
             key_height,
             origin_x: ((guest_width - grid_width) / 2).max(metrics.margin),
             dock_y: guest_height,
+            rail_top: [0, 0],
         }
     }
 
@@ -347,6 +359,21 @@ impl Layout {
             LANDSCAPE_COLUMNS as i32 * key_width + (LANDSCAPE_COLUMNS as i32 - 1) * gap;
         let rail_width = 2 * margin + rail_grid_width;
         let canvas_width = guest_width + 2 * rail_width;
+
+        // Centre each rail's used rows vertically so a shorter rail (the left
+        // one, which has no fourth row) floats in the middle instead of
+        // bunching up at the top.
+        let rail_top = |rows: i32| -> i32 {
+            if rows <= 0 {
+                0
+            } else {
+                let used = rows * key_height + (rows - 1) * gap;
+                ((guest_height - used) / 2).max(margin)
+            }
+        };
+        let left_top = rail_top(rail_used_rows(&LANDSCAPE_LEFT));
+        let right_top = rail_top(rail_used_rows(&LANDSCAPE_RIGHT));
+
         Self {
             guest_width,
             guest_height,
@@ -360,6 +387,7 @@ impl Layout {
             key_height,
             origin_x: 0,
             dock_y: 0,
+            rail_top: [left_top, right_top],
         }
     }
 
@@ -442,7 +470,7 @@ impl Layout {
         }
         Some(Rect {
             x: self.margin + column as i32 * (self.key_width + self.gap),
-            y: self.margin + row as i32 * (self.key_height + self.gap),
+            y: self.rail_top[0] + row as i32 * (self.key_height + self.gap),
             width: self.key_width,
             height: self.key_height,
         })
@@ -456,7 +484,7 @@ impl Layout {
         let right_origin_x = self.guest_x + self.guest_width + self.margin;
         Some(Rect {
             x: right_origin_x + column as i32 * (self.key_width + self.gap),
-            y: self.margin + row as i32 * (self.key_height + self.gap),
+            y: self.rail_top[1] + row as i32 * (self.key_height + self.gap),
             width: self.key_width,
             height: self.key_height,
         })
@@ -1207,6 +1235,49 @@ mod tests {
                     .expect("right rail centre must hit");
                 assert_eq!(hit.key, button.key, "right rail {row} {column}");
             }
+        }
+    }
+
+    #[test]
+    fn landscape_rails_are_vertically_centred() {
+        for (width, height) in [(400, 240), (320, 240)] {
+            let layout = Layout::new(width, height);
+            for (rail, used_rows, top_rect, bottom_rect) in [
+                (
+                    "left",
+                    rail_used_rows(&LANDSCAPE_LEFT),
+                    layout.landscape_left_rect(0, 0).unwrap(),
+                    layout
+                        .landscape_left_rect((rail_used_rows(&LANDSCAPE_LEFT) - 1) as usize, 1)
+                        .unwrap(),
+                ),
+                (
+                    "right",
+                    rail_used_rows(&LANDSCAPE_RIGHT),
+                    layout.landscape_right_rect(0, 0).unwrap(),
+                    layout
+                        .landscape_right_rect((rail_used_rows(&LANDSCAPE_RIGHT) - 1) as usize, 0)
+                        .unwrap(),
+                ),
+            ] {
+                assert!(used_rows > 0);
+                let gap_above = top_rect.y;
+                let gap_below = height as i32 - (bottom_rect.y + bottom_rect.height);
+                assert!(
+                    (gap_above - gap_below).abs() <= 1,
+                    "{width}x{height} {rail} rail off-centre: {gap_above} above vs {gap_below} below"
+                );
+                assert!(gap_above >= layout.margin);
+            }
+            // The left rail uses three rows and the right four; the left one
+            // must not start at the top edge just because its fourth row is
+            // empty.
+            let left_top = layout.landscape_left_rect(0, 0).unwrap().y;
+            let right_top = layout.landscape_right_rect(0, 0).unwrap().y;
+            assert!(
+                left_top > right_top,
+                "{width}x{height}: left rail should float lower than the full-height right rail"
+            );
         }
     }
 
