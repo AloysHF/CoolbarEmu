@@ -146,39 +146,50 @@ impl KeypadHold {
 }
 
 /// Dock background: near-black so the guest screen keeps the eye.
-const COLOR_PANEL: u32 = 0x000C_1117;
+const COLOR_PANEL: u32 = 0x0008_0C12;
 /// Light rule marking the top edge of the dock.
-const COLOR_PANEL_RULE: u32 = 0x0026_3345;
+const COLOR_PANEL_RULE: u32 = 0x0022_3147;
 /// Dark line under the rule, so the dock edge reads as inset.
-const COLOR_PANEL_INNER_SHADOW: u32 = 0x0004_0609;
+const COLOR_PANEL_INNER_SHADOW: u32 = 0x0003_0508;
 /// Idle chip face.
-const COLOR_CHIP: u32 = 0x001B_2431;
+const COLOR_CHIP: u32 = 0x0020_2C3E;
 /// One-pixel light along the top of an idle chip.
-const COLOR_CHIP_HIGHLIGHT: u32 = 0x002C_3B4F;
+const COLOR_CHIP_HIGHLIGHT: u32 = 0x0032_435C;
 /// One-pixel shade along the bottom of an idle chip.
-const COLOR_CHIP_SHADOW: u32 = 0x0008_0B10;
+const COLOR_CHIP_SHADOW: u32 = 0x0013_1B27;
 /// Idle label on a digit key.
-const COLOR_LABEL_DIGIT: u32 = 0x00E9_EFF8;
+const COLOR_LABEL_DIGIT: u32 = 0x00F0_F6FF;
 /// Idle label on a soft key.
-const COLOR_LABEL_SOFT: u32 = 0x00FF_B168;
+const COLOR_LABEL_SOFT: u32 = 0x00FF_C482;
 /// Idle label on a direction key.
-const COLOR_LABEL_DPAD: u32 = 0x0062_CBF7;
+const COLOR_LABEL_DPAD: u32 = 0x0074_D6FF;
 /// Idle label on OK.
-const COLOR_LABEL_OK: u32 = 0x004A_DE80;
+const COLOR_LABEL_OK: u32 = 0x005E_E8A4;
 /// Idle label on `*` and `#`.
-const COLOR_LABEL_SYMBOL: u32 = 0x00C6_A8FF;
+const COLOR_LABEL_SYMBOL: u32 = 0x00CD_B4FF;
 /// Text drawn on a lit chip.
-const COLOR_LABEL_INK: u32 = 0x0009_0D13;
+const COLOR_LABEL_INK: u32 = 0x000A_0E15;
 /// Lit face for a soft key.
-const COLOR_SOFT_PRESSED: u32 = 0x00E8_833C;
+const COLOR_SOFT_PRESSED: u32 = 0x00F2_914A;
 /// Lit face for OK.
-const COLOR_OK_PRESSED: u32 = 0x002F_C46E;
+const COLOR_OK_PRESSED: u32 = 0x002F_D183;
 /// Lit face for a direction key.
-const COLOR_DPAD_PRESSED: u32 = 0x002A_9FD0;
+const COLOR_DPAD_PRESSED: u32 = 0x002A_A9E0;
 /// Lit face for a digit key; digits stay neutral instead of tinted.
-const COLOR_DIGIT_PRESSED: u32 = 0x0059_6A81;
+const COLOR_DIGIT_PRESSED: u32 = 0x0052_6A8A;
 /// Lit face for `*` and `#`.
-const COLOR_SYMBOL_PRESSED: u32 = 0x00A4_7BE8;
+const COLOR_SYMBOL_PRESSED: u32 = 0x00A2_7AE8;
+
+/// Tuned surface color: key rim.
+const COLOR_KEY_RIM: u32 = 0x003D_4F6A;
+/// Tuned surface color: key lip.
+const COLOR_KEY_LIP: u32 = 0x0005_080D;
+/// Tuned surface color: caption.
+const COLOR_CAPTION: u32 = 0x009B_B0CF;
+/// Tuned surface color: white.
+const COLOR_WHITE: u32 = 0x00FF_FFFF;
+/// Tuned surface color: divider.
+const COLOR_DIVIDER: u32 = 0x001B_2636;
 
 /// How one button is painted when idle and while held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -709,6 +720,30 @@ fn draw_portrait(buffer: &mut [u32], width: i32, height: i32, layout: &Layout, h
         COLOR_PANEL_INNER_SHADOW,
     );
 
+    // A subtle groove splits the navigation keys from the T9 digit pad.
+    let divider_y =
+        layout.dock_y + layout.margin + 3 * (layout.key_height + layout.gap) - layout.gap / 2;
+    fill_rect(
+        buffer,
+        width,
+        height,
+        layout.margin,
+        divider_y,
+        width - 2 * layout.margin,
+        1,
+        COLOR_DIVIDER,
+    );
+    fill_rect(
+        buffer,
+        width,
+        height,
+        layout.margin,
+        divider_y + 1,
+        width - 2 * layout.margin,
+        1,
+        COLOR_CHIP_HIGHLIGHT,
+    );
+
     for (row, row_buttons) in BUTTONS.iter().enumerate() {
         for (column, button) in row_buttons.iter().enumerate() {
             let Some(button) = button else {
@@ -816,6 +851,23 @@ fn draw_landscape(buffer: &mut [u32], width: i32, height: i32, layout: &Layout, 
     }
 }
 
+/// Blend `num/den` of `b` into `a` in the guest color space.
+fn mix(a: u32, b: u32, num: u32, den: u32) -> u32 {
+    if den == 0 {
+        return a;
+    }
+    let blend = |x: u32, y: u32| -> u32 { (x * (den - num) + y * num + den / 2) / den };
+    let r = blend((a >> 16) & 0xFF, (b >> 16) & 0xFF).min(0xFF);
+    let g = blend((a >> 8) & 0xFF, (b >> 8) & 0xFF).min(0xFF);
+    let bl = blend(a & 0xFF, b & 0xFF).min(0xFF);
+    (a & 0xFF00_0000) | (r << 16) | (g << 8) | bl
+}
+
+/// Draw one sculpted keycap into `buffer`.
+///
+/// Idle caps have a tinted rim, a shaded lower lip and a vertical gradient
+/// face with a specular top edge. A held cap flattens into its accent color
+/// and shifts the label down a pixel so the press reads as a physical click.
 fn draw_chip(
     buffer: &mut [u32],
     width: i32,
@@ -828,74 +880,187 @@ fn draw_chip(
     if rect.width <= 0 || rect.height <= 0 {
         return;
     }
-    let radius = chip_radius(rect);
-    fill_rounded_rect(
-        buffer,
-        width,
-        height,
-        rect,
-        radius,
-        if pressed { style.pressed } else { COLOR_CHIP },
-    );
-    if !pressed {
-        // A lit top edge and a shaded bottom edge give the key thickness
-        // without an outline, which reads cheap at this size.
-        draw_rounded_row(buffer, width, height, rect, radius, 0, COLOR_CHIP_HIGHLIGHT);
-        draw_rounded_row(
+    let hero = label == "OK";
+    let radius = chip_radius(rect, hero);
+    let accent = style.pressed;
+    let rim = mix(COLOR_KEY_RIM, accent, 38, 100);
+    let lip = (rect.height / 12).clamp(1, 3).min((rect.height - 6).max(1));
+
+    if pressed {
+        // The brightened rim and flush accent face make the cap look pushed in.
+        fill_rounded_rect(
             buffer,
             width,
             height,
             rect,
             radius,
-            rect.height - 1,
-            COLOR_CHIP_SHADOW,
+            mix(rim, COLOR_WHITE, 22, 100),
         );
+        let inner = Rect {
+            x: rect.x + 1,
+            y: rect.y + 1,
+            width: rect.width - 2,
+            height: rect.height - 2,
+        };
+        if inner.width > 0 && inner.height > 0 {
+            fill_rounded_rect_shaded(
+                buffer,
+                width,
+                height,
+                inner,
+                (radius - 1).max(0),
+                mix(accent, COLOR_WHITE, 38, 100),
+                accent,
+                accent,
+                35,
+            );
+            draw_key_label(
+                buffer,
+                width,
+                height,
+                inner,
+                label,
+                style.ink,
+                mix(style.ink, accent, 40, 100),
+                1,
+            );
+        }
+        return;
     }
-    draw_text_centered(
+
+    // Rim, sunken lip and lifted glossy face.
+    fill_rounded_rect(buffer, width, height, rect, radius, rim);
+    let inner = Rect {
+        x: rect.x + 1,
+        y: rect.y + 1,
+        width: rect.width - 2,
+        height: rect.height - 2,
+    };
+    if inner.width <= 0 || inner.height <= 0 {
+        return;
+    }
+    fill_rounded_rect(
         buffer,
         width,
         height,
-        rect,
+        inner,
+        (radius - 1).max(0),
+        mix(COLOR_KEY_LIP, accent, 16, 100),
+    );
+    let face = Rect {
+        x: inner.x,
+        y: inner.y,
+        width: inner.width,
+        height: (inner.height - lip).max(1),
+    };
+    let face_radius = (radius - 1).max(0);
+    let top = mix(COLOR_CHIP_HIGHLIGHT, accent, 20, 100);
+    let mid = mix(COLOR_CHIP, accent, 14, 100);
+    let bottom = mix(COLOR_CHIP_SHADOW, accent, 8, 100);
+    fill_rounded_rect_shaded(
+        buffer,
+        width,
+        height,
+        face,
+        face_radius,
+        top,
+        mid,
+        bottom,
+        40,
+    );
+    // Specular sheen along the top edge and a darker crease above the lip.
+    draw_rounded_row(
+        buffer,
+        width,
+        height,
+        face,
+        face_radius,
+        0,
+        mix(top, COLOR_WHITE, 24, 100),
+    );
+    draw_rounded_row(
+        buffer,
+        width,
+        height,
+        face,
+        face_radius,
+        face.height - 1,
+        mix(bottom, accent, 18, 100),
+    );
+    draw_key_label(
+        buffer,
+        width,
+        height,
+        face,
         label,
-        if pressed { style.ink } else { style.label },
+        style.label,
+        COLOR_CAPTION,
+        0,
     );
 }
 
-/// Corner radius for a chip, capped so wide keys never become pills.
-fn chip_radius(rect: Rect) -> i32 {
-    (rect.height / 5)
-        .clamp(2, 6)
-        .min(rect.width / 2)
-        .min(rect.height / 2)
-}
-
-/// Horizontal inset of each row of a quarter-circle corner, outermost row
-/// first.
-fn corner_insets(radius: i32) -> &'static [i32] {
-    match radius {
-        0 | 1 => &[0],
-        2 => &[1],
-        3 => &[2, 1],
-        4 => &[3, 1, 1],
-        5 => &[3, 2, 1, 1],
-        _ => &[4, 3, 2, 1, 1],
+/// Corner radius: full capsule for the central OK key, soft squircle elsewhere.
+fn chip_radius(rect: Rect, hero: bool) -> i32 {
+    let short = rect.width.min(rect.height);
+    if hero {
+        short / 2
+    } else {
+        (short * 30 / 100).clamp(4, 16).min(short / 2)
     }
 }
 
-/// Horizontal inset of `row` inside a rounded rectangle.
-fn rounded_row_inset(row: i32, height: i32, radius: i32) -> i32 {
-    if height <= 0 {
+/// T9 letters shown below digits 2-9, echoing a classic phone keypad.
+fn caption(label: &str) -> Option<&'static str> {
+    match label {
+        "2" => Some("ABC"),
+        "3" => Some("DEF"),
+        "4" => Some("GHI"),
+        "5" => Some("JKL"),
+        "6" => Some("MNO"),
+        "7" => Some("PQRS"),
+        "8" => Some("TUV"),
+        "9" => Some("WXYZ"),
+        _ => None,
+    }
+}
+
+/// Whether a label belongs to the T9 digit grid and should reserve space for
+/// the caption line, keeping digit baselines aligned across the whole pad.
+fn is_t9_key(label: &str) -> bool {
+    label.len() == 1 && label.as_bytes()[0].is_ascii_digit() || matches!(label, "*" | "#")
+}
+
+/// Integer square root for circular key corners.
+fn isqrt(n: i32) -> i32 {
+    if n <= 0 {
         return 0;
     }
-    let insets = corner_insets(radius);
-    let depth = if row < insets.len() as i32 {
+    let mut x = n;
+    let mut y = (x + 1) / 2;
+    while y < x {
+        x = y;
+        y = (x + n / x) / 2;
+    }
+    x
+}
+
+/// Horizontal inset of `row` inside a rounded rectangle with circular corners.
+fn rounded_row_inset(row: i32, height: i32, radius: i32) -> i32 {
+    if height <= 0 || radius <= 0 {
+        return 0;
+    }
+    let radius = radius.min(height / 2);
+    let depth = if row < radius {
         row
-    } else if row >= height - insets.len() as i32 {
+    } else if row >= height - radius {
         height - 1 - row
     } else {
         return 0;
     };
-    insets.get(depth.max(0) as usize).copied().unwrap_or(0)
+    // Sample the middle of each row against a circle of `radius`.
+    let k = 2 * radius - 2 * depth - 1;
+    let inner = (4 * radius * radius - k * k).max(0);
+    radius - (isqrt(inner) + 1) / 2
 }
 
 fn fill_rounded_rect(
@@ -906,10 +1071,50 @@ fn fill_rounded_rect(
     radius: i32,
     color: u32,
 ) {
-    if rect.width <= 0 || rect.height <= 0 {
+    for row in 0..rect.height.max(0) {
+        let inset = rounded_row_inset(row, rect.height, radius);
+        fill_rect(
+            buffer,
+            width,
+            height,
+            rect.x + inset,
+            rect.y + row,
+            rect.width - 2 * inset,
+            1,
+            color,
+        );
+    }
+}
+
+/// Rounded rectangle shaded from `top` through `mid` (at `split` percent of
+/// the height) to `bottom`.
+#[allow(clippy::too_many_arguments)]
+fn fill_rounded_rect_shaded(
+    buffer: &mut [u32],
+    width: i32,
+    height: i32,
+    rect: Rect,
+    radius: i32,
+    top: u32,
+    mid: u32,
+    bottom: u32,
+    split: i32,
+) {
+    if rect.height <= 0 {
         return;
     }
+    let mid_row = (rect.height * split / 100).clamp(1, rect.height);
     for row in 0..rect.height {
+        let color = if row < mid_row {
+            mix(top, mid, row as u32, mid_row as u32)
+        } else {
+            mix(
+                mid,
+                bottom,
+                (row - mid_row) as u32,
+                (rect.height - mid_row).max(1) as u32,
+            )
+        };
         let inset = rounded_row_inset(row, rect.height, radius);
         fill_rect(
             buffer,
@@ -977,42 +1182,59 @@ const GLYPH_WIDTH: i32 = 5;
 const GLYPH_HEIGHT: i32 = 7;
 /// Space between two glyph cells, in unscaled pixels.
 const GLYPH_GAP: i32 = 1;
+/// Narrow caption glyph width and height.
+const CAPTION_WIDTH: i32 = 3;
+const CAPTION_HEIGHT: i32 = 5;
+const CAPTION_GAP: i32 = 1;
 
-fn draw_text_centered(
+fn text_width(text: &str, font_width: i32, font_gap: i32, scale: i32) -> i32 {
+    let count = text.chars().count() as i32;
+    (count * font_width + (count - 1).max(0) * font_gap) * scale
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_text(
     buffer: &mut [u32],
     width: i32,
     height: i32,
-    rect: Rect,
+    origin_x: i32,
+    origin_y: i32,
     text: &str,
+    scale: i32,
     color: u32,
+    caption_font: bool,
 ) {
-    let count = text.chars().count() as i32;
-    if count <= 0 || rect.width <= 0 || rect.height <= 0 {
-        return;
-    }
-    let columns = count * GLYPH_WIDTH + (count - 1) * GLYPH_GAP;
-    // Largest integer scale that keeps the label inside the chip; the 4/8 px
-    // margins stop a two-letter label from touching the rounded corners.
-    let scale = ((rect.height - 4) / GLYPH_HEIGHT)
-        .min((rect.width - 8) / columns)
-        .max(1);
-    let text_width = columns * scale;
-    let origin_x = rect.x + (rect.width - text_width) / 2;
-    let origin_y = rect.y + (rect.height - GLYPH_HEIGHT * scale) / 2;
+    let font_width = if caption_font {
+        CAPTION_WIDTH
+    } else {
+        GLYPH_WIDTH
+    };
+    let font_gap = if caption_font { CAPTION_GAP } else { GLYPH_GAP };
+    let font_height = if caption_font {
+        CAPTION_HEIGHT
+    } else {
+        GLYPH_HEIGHT
+    };
     for (index, character) in text.chars().enumerate() {
-        let Some(glyph) = glyph(character) else {
+        let glyph_rows = if caption_font {
+            caption_glyph(character)
+        } else {
+            glyph(character)
+        };
+        let Some(glyph_rows) = glyph_rows else {
             continue;
         };
-        let glyph_x = origin_x + index as i32 * (GLYPH_WIDTH + GLYPH_GAP) * scale;
-        for (row, bits) in glyph.iter().enumerate() {
-            for column in 0..GLYPH_WIDTH {
-                if bits & (1 << (GLYPH_WIDTH - 1 - column)) != 0 {
+        let glyph_x = origin_x + index as i32 * (font_width + font_gap) * scale;
+        for row in 0..font_height {
+            let bits = glyph_rows[row as usize];
+            for column in 0..font_width {
+                if bits & (1 << (font_width - 1 - column)) != 0 {
                     fill_rect(
                         buffer,
                         width,
                         height,
                         glyph_x + column * scale,
-                        origin_y + row as i32 * scale,
+                        origin_y + row * scale,
                         scale,
                         scale,
                         color,
@@ -1021,6 +1243,118 @@ fn draw_text_centered(
             }
         }
     }
+}
+
+/// Draw the label, stacking a digit and its T9 caption when applicable.
+#[allow(clippy::too_many_arguments)]
+fn draw_key_label(
+    buffer: &mut [u32],
+    width: i32,
+    height: i32,
+    rect: Rect,
+    label: &str,
+    color: u32,
+    caption_color: u32,
+    drop: i32,
+) {
+    let rect = Rect {
+        y: rect.y + drop,
+        ..rect
+    };
+    let stack = is_t9_key(label);
+    let caption_text = caption(label);
+    if stack {
+        let gap = if rect.height >= 34 { 3 } else { 1 };
+        let digit_scale = ((rect.height - 4 - CAPTION_HEIGHT - gap) / GLYPH_HEIGHT)
+            .min((rect.width - 10) / GLYPH_WIDTH)
+            .max(1);
+        let block_height = GLYPH_HEIGHT * digit_scale + gap + CAPTION_HEIGHT;
+        let top = rect.y + (rect.height - block_height) / 2;
+        let digit_width = text_width(label, GLYPH_WIDTH, GLYPH_GAP, digit_scale);
+        draw_text(
+            buffer,
+            width,
+            height,
+            rect.x + (rect.width - digit_width) / 2,
+            top,
+            label,
+            digit_scale,
+            color,
+            false,
+        );
+        if let Some(letters) = caption_text {
+            let caption_scale = if rect.height >= 34 { 2 } else { 1 };
+            let caption_w = text_width(letters, CAPTION_WIDTH, CAPTION_GAP, caption_scale);
+            draw_text(
+                buffer,
+                width,
+                height,
+                rect.x + (rect.width - caption_w) / 2,
+                top + GLYPH_HEIGHT * digit_scale + gap,
+                letters,
+                caption_scale,
+                caption_color,
+                true,
+            );
+        }
+        return;
+    }
+
+    let count = label.chars().count() as i32;
+    if count <= 0 {
+        return;
+    }
+    let columns = count * GLYPH_WIDTH + (count - 1) * GLYPH_GAP;
+    let scale = ((rect.height - 4) / GLYPH_HEIGHT)
+        .min((rect.width - 8) / columns)
+        .clamp(1, 4);
+    let text_width_total = columns * scale;
+    draw_text(
+        buffer,
+        width,
+        height,
+        rect.x + (rect.width - text_width_total) / 2,
+        rect.y + (rect.height - GLYPH_HEIGHT * scale) / 2,
+        label,
+        scale,
+        color,
+        false,
+    );
+}
+
+/// 3x5 glyphs for the T9 letter captions, padded to the 5x7 glyph cell height.
+#[rustfmt::skip]
+fn caption_glyph(character: char) -> Option<[u8; GLYPH_HEIGHT as usize]> {
+    let rows: [u8; CAPTION_HEIGHT as usize] = match character {
+        'A' => [0b010, 0b101, 0b111, 0b101, 0b101],
+        'B' => [0b110, 0b101, 0b110, 0b101, 0b110],
+        'C' => [0b011, 0b100, 0b100, 0b100, 0b011],
+        'D' => [0b110, 0b101, 0b101, 0b101, 0b110],
+        'E' => [0b111, 0b100, 0b110, 0b100, 0b111],
+        'F' => [0b111, 0b100, 0b110, 0b100, 0b100],
+        'G' => [0b011, 0b100, 0b101, 0b101, 0b011],
+        'H' => [0b101, 0b101, 0b111, 0b101, 0b101],
+        'I' => [0b111, 0b010, 0b010, 0b010, 0b111],
+        'J' => [0b001, 0b001, 0b001, 0b101, 0b010],
+        'K' => [0b101, 0b101, 0b110, 0b101, 0b101],
+        'L' => [0b100, 0b100, 0b100, 0b100, 0b111],
+        'M' => [0b101, 0b111, 0b111, 0b101, 0b101],
+        'N' => [0b101, 0b111, 0b111, 0b111, 0b101],
+        'O' => [0b010, 0b101, 0b101, 0b101, 0b010],
+        'P' => [0b110, 0b101, 0b110, 0b100, 0b100],
+        'Q' => [0b010, 0b101, 0b101, 0b110, 0b011],
+        'R' => [0b110, 0b101, 0b110, 0b101, 0b101],
+        'S' => [0b011, 0b100, 0b010, 0b001, 0b110],
+        'T' => [0b111, 0b010, 0b010, 0b010, 0b010],
+        'U' => [0b101, 0b101, 0b101, 0b101, 0b111],
+        'V' => [0b101, 0b101, 0b101, 0b101, 0b010],
+        'W' => [0b101, 0b101, 0b111, 0b111, 0b101],
+        'X' => [0b101, 0b101, 0b010, 0b101, 0b101],
+        'Y' => [0b101, 0b101, 0b010, 0b010, 0b010],
+        'Z' => [0b111, 0b001, 0b010, 0b100, 0b111],
+        _ => return None,
+    };
+    Some([rows[0], rows[1], rows[2], rows[3], rows[4], 0, 0])
 }
 
 /// 5x7 glyph rows, most significant bit leftmost.
@@ -1039,15 +1373,17 @@ fn glyph(character: char) -> Option<[u8; GLYPH_HEIGHT as usize]> {
         '9' => Some([0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100]),
         '*' => Some([0b00000, 0b10101, 0b01110, 0b11111, 0b01110, 0b10101, 0b00000]),
         '#' => Some([0b01010, 0b01010, 0b11111, 0b01010, 0b11111, 0b01010, 0b01010]),
+        'C' => Some([0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110]),
         'K' => Some([0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001]),
         'L' => Some([0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111]),
+        'M' => Some([0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001]),
         'O' => Some([0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110]),
         'R' => Some([0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001]),
         // Solid triangles: a thin chevron disappears next to the digit keys.
         '<' => Some([0b00010, 0b00110, 0b01110, 0b11110, 0b01110, 0b00110, 0b00010]),
         '>' => Some([0b01000, 0b01100, 0b01110, 0b01111, 0b01110, 0b01100, 0b01000]),
-        '^' => Some([0b00100, 0b01110, 0b11111, 0b00100, 0b00100, 0b00100, 0b00000]),
-        'v' => Some([0b00000, 0b00100, 0b00100, 0b00100, 0b11111, 0b01110, 0b00100]),
+        '^' => Some([0b00100, 0b01110, 0b01110, 0b11111, 0b11111, 0b00000, 0b00000]),
+        'v' => Some([0b00000, 0b00000, 0b11111, 0b11111, 0b01110, 0b01110, 0b00100]),
         _ => None,
     }
 }
