@@ -64,8 +64,9 @@ survive save/load.
 - Audio output at 44.1 kHz stereo through the sample batch callback
 - Touch and pointer input through the RetroArch pointer device, which covers
   both mouse and touchscreen input
-- An optional virtual phone keypad rendered below the guest screen and driven
-  by the same pointer device, for frontends without a usable overlay
+- An optional virtual phone keypad rendered around the guest screen (a dock
+  below in portrait, side rails in landscape) and driven by the same pointer
+  device, for frontends without a usable overlay
 - Core options for volume, touch input, virtual keypad, auto BGM, and debug
   logging, applied live while a game is running
 - Platform-accurate 10 Hz guest screen timing with continuous held-key state
@@ -88,7 +89,7 @@ apply immediately while a game is running and survive resets.
 | Option | Choices (default first) | Description |
 |---|---|---|
 | Audio Volume (%) | 100 to 0 in steps of 10 | Master playback volume |
-| Virtual Phone Keypad | disabled, enabled | Draw an interactive phone keypad below the guest screen |
+| Virtual Phone Keypad | disabled, enabled | Draw an interactive phone keypad around the guest screen (dock in portrait, side rails in landscape) |
 | CPU/HLE Debug Logging | disabled, enabled | Forward debug-level core logs to the frontend log |
 | Auto BGM (packaged MIDI) | disabled, enabled | Play the first packaged MIDI resource when the game never calls the audio manager |
 | Screen Orientation | auto, landscape, portrait | Override the automatic landscape rotation (see below) |
@@ -131,18 +132,25 @@ touch input).
 
 Set **Virtual Phone Keypad** to `enabled` when the frontend has no suitable
 on-screen overlay, for example a bare mobile build or a desktop setup that
-should be mouse-only. The core then reports a taller geometry and draws a
-3×7 phone keypad below the guest screen; the game pixels keep their native
-size at the top. Commands that set a fixed window size may letterbox the
-taller output, so prefer aspect-ratio-preserving scaling.
+should be mouse-only. The core then grows the presented geometry to fit a
+phone keypad around the guest screen; the game pixels keep their native size.
+The layout follows the **host display orientation** when the frontend reports
+it through the private libretro environment command
+`RETRO_ENVIRONMENT_GET_HOST_ORIENTATION` (`0x20001`, data points to a `u32`:
+`0` portrait, `1` landscape): a portrait host gets a 3×7 dock below the game,
+a landscape host gets two 3×4 side rails flanking the centred game. Without
+that report the core falls back to the guest screen orientation. Commands
+that set a fixed window size may letterbox the taller or wider output, so
+prefer aspect-ratio-preserving scaling.
 
-The dock covers all 19 guest keys: left/right soft keys, OK, four directions,
-digits 0–9, `*`, and `#`. The guest ABI has no call or hang-up key codes, so
-the two outer cells of the down row stay empty and the down key keeps the
-same size as every other key. Buttons are hit-tested from the
-same RetroArch pointer device: a press inside the dock writes the guest key
-and suppresses the touch, a drag moves the press between buttons, and a
-release lifts it. Pointer input over the guest screen keeps working normally.
+The keypad covers all 19 guest keys: left/right soft keys, OK, four
+directions, digits 0–9, `*`, and `#`. The two outer cells of the down row
+render a green answer and a red hang-up handset key for visual parity; the
+guest ABI has no call or hang-up key codes, so both are decorative and never
+emit a guest key. Buttons are hit-tested from the same RetroArch pointer
+device: a press inside the keypad writes the guest key and suppresses the
+touch, a drag moves the press between buttons, and a release lifts it.
+Pointer input over the guest screen keeps working normally.
 
 Keyboard, RetroPad and keypad states are merged into one key mask that is
 written once per frame. The guest only sees a press edge when a key bit really
