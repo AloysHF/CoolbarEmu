@@ -42,7 +42,7 @@ coolbaremu [OPTIONS] <GAME_PATH>
 | `--orientation <ORIENTATION>` | `auto` \| `landscape` \| `portrait` | `auto` | Present the game in landscape or portrait. `auto` uses the built-in landscape-game profile; explicit values override it. |
 | `--system-dir <DIR>` | path | `system` | System directory scanned for `coolbaremu/coolbaremu_orientation.csv` (see [Screen orientation](#screen-orientation)). |
 | `--remap <GUEST_KEY:KEY>` | `GUEST_KEY:KEY` | — | Remap a guest key to a host key. Repeatable. |
-| `--virtual-keypad` | flag | off | Show an interactive phone keypad below the game screen (see [Virtual Keypad](#virtual-keypad)). |
+| `--virtual-keypad` | flag | off | Show an interactive phone keypad around the game screen (see [Virtual Keypad](#virtual-keypad)). |
 | `--fullscreen` | flag | off | Run in borderless fullscreen. |
 | `--window-backend <BACKEND>` | `auto` \| `x11` \| `wayland` | `auto` | Window backend on Linux/BSD (see [Window backend](#window-backend)). Ignored on Windows and macOS. |
 | `--volume <VOLUME>` | 0–100 | `100` | Audio volume. |
@@ -149,30 +149,33 @@ coolbaremu path/to/game.CBE --virtual-keypad
 
 ## Virtual Keypad
 
-`--virtual-keypad` grows the window downwards and draws a phone-shaped 3×7
-keypad below the guest screen. The game view keeps its native size and stays
-clickable as touch input; the dock is a separate band underneath it. The
-keypad replaces the earlier read-only gamepad overlay.
+`--virtual-keypad` draws a phone-shaped keypad around the guest screen: a
+3×7 dock below in portrait, or two 3×4 side rails flanking the centred game
+in landscape. The standalone frontend follows the guest screen orientation;
+the libretro core follows the host display orientation reported by the
+frontend. The game view keeps its native size and stays clickable as touch
+input; the keypad is a separate band beside it. The keypad replaces the
+earlier read-only gamepad overlay.
 
-The grid covers every guest key the Coolbar ABI defines:
+The portrait grid covers every guest key the Coolbar ABI defines:
 
 | Row | Left | Middle | Right |
 | --- | --- | --- | --- |
 | 1 | `L` (left soft key, guest 12) | `^` (up, 17) | `R` (right soft key, 13) |
 | 2 | `<` (left, 15) | `OK` (14) | `>` (right, 16) |
-| 3 | — | `v` (down, 18) | — |
+| 3 | answer | `v` (down, 18) | hang-up |
 | 4 | `1` | `2` | `3` |
 | 5 | `4` | `5` | `6` |
 | 6 | `7` | `8` | `9` |
 | 7 | `*` (19) | `0` | `#` (20) |
 
-The guest has no call or hang-up key codes, so the two outer cells of row 3
-stay empty: the down key keeps the same width as every other key and the
-empty cells are simply not drawn. Pressing a button calls the same guest key
-path as the keyboard; holding it keeps the key down, dragging to another
+The two outer cells of row 3 render green answer and red hang-up handset
+keys for visual parity. The guest has no call or hang-up key codes, so they
+are decorative and never emit a key. Pressing a button calls the same guest
+key path as the keyboard; holding it keeps the key down, dragging to another
 button releases the first and presses the second, and releasing the mouse
-releases the key. Clicks inside the dock are consumed by the keypad and are
-never forwarded as guest touches.
+releases the key. Clicks inside the keypad are consumed by it and are never
+forwarded as guest touches.
 
 Keyboard, gamepad and keypad states are merged into one key mask and written
 once per frame. The guest only receives a press edge when a key bit actually
@@ -180,12 +183,13 @@ changes, so the keypad cannot be written as a second pass after the keyboard:
 that pass would release every key first and turn a single tap into a fresh
 press on every frame the button stayed down.
 
-Every button is a rounded chip on a dark panel with a one-pixel bevel, and
-labels use a 5×7 dot-matrix face sized to the chip. Idle labels are coloured
-per group (orange soft keys, cyan directions, green OK, white digits, violet
-`*`/`#`); a held chip lights up in its group colour with dark ink. Chip width
-is capped at a 3.5:1 ratio, so the wide landscape canvas centres a
-phone-proportioned grid instead of stretching the keys into bars. The dock is
+Every button is a sculpted glass keycap on a dark panel: a per-group outline,
+a vertical keycap gradient, a top highlight and a darker lower lip. Labels
+use a 5×7 dot-matrix face, and the T9 keys 2–9 carry 3×5 letter captions
+(`ABC` … `WXYZ`) under the digit. OK is an emphasised accent key, drawn as a
+capsule in the portrait dock and a circle in the side rails. A held key
+flattens and lights up in its group colour with dark ink. Chip width is
+capped at a 3.5:1 ratio, and side rails are vertically centred. The keypad is
 rendered at native resolution before scaling, so it stays crisp at any window
 size and is included in `--screenshot` output.
 

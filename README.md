@@ -80,9 +80,10 @@ signatures and configuration keys are not supported.
 - **Key remapping** — rebind any guest key to any host key (`--remap`)
 - **Physical gamepad input** — first connected pad drives guest keys via gilrs,
   RetroPad-compatible mapping, keyboard and pad combine as a logical OR
-- **Virtual phone keypad** — interactive 3-column keypad dock below the game
-  screen, covering all 19 guest keys with pressed-state highlights
-  (`--virtual-keypad`; libretro core option `coolbaremu_virtual_keypad`)
+- **Virtual phone keypad** — interactive phone keypad around the game screen
+  (a 3×7 dock below in portrait, two 3×4 side rails in landscape), covering
+  all 19 guest keys with pressed-state highlights and decorative call/hang-up
+  keys (`--virtual-keypad`; libretro core option `coolbaremu_virtual_keypad`)
 - **Fullscreen and volume** — borderless fullscreen and 0–100 playback volume
   (`--fullscreen`, `--volume`)
 - **Window backend selection** — on Linux/BSD the default prefers X11
@@ -262,12 +263,13 @@ What playing feels like:
   and the keyboard presses the full phone keypad in both. In RetroArch,
   turn on **Game Focus** (Scroll Lock) first so keys reach the core instead
   of RetroArch's hotkeys.
-- **Virtual keypad** — a clickable phone-shaped dock below the game screen.
-  It replaces the old read-only overlay: left/right soft keys, OK, directions,
-  digits, `*`, and `#` all press the guest directly. The guest has no call or
-  hang-up key codes, so those two cells of the down row stay empty and the
-  down key keeps the same size as every other key. Taps on the dock never
-  leak through as guest touches.
+- **Virtual keypad** — a clickable phone-shaped keypad around the game screen:
+  a dock below in portrait, or side rails flanking the game in landscape when
+  the phone is held sideways. Left/right soft keys, OK, directions, digits,
+  `*`, and `#` all press the guest directly. The two outer cells of the down
+  row render green answer and red hang-up handset keys for visual parity; the
+  guest has no such key codes, so they are decorative and never emit a key.
+  Taps on the keypad never leak through as guest touches.
 - **Gamepad** — one RetroPad-compatible mapping shared by both frontends:
   Start confirms, A/B are the left/right soft keys, X/Y are `*`/`#`, and
   holding **L3** engages the number layer (directions 1–4, face buttons 5–8,
