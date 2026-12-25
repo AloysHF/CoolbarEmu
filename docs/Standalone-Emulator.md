@@ -74,6 +74,19 @@ coolbaremu path/to/game.CBE --fullscreen --filter xbrz
 coolbaremu path/to/game.CBE --list
 ```
 
+### Automatic resource installation
+
+Launch the original CBE as usual and let the first installation finish. For
+supported installers, CoolbarEmu creates the game's resource directory beside
+the CBE. Subsequent launches read those resources directly. This also works
+in headless mode. Keep the directory with the CBE when moving the game.
+
+The original CBE and existing directories are left untouched. Keep versions
+that use the same directory name in separate folders. If the content folder
+is read-only, the game can still install in memory and may repeat installation
+at the next launch. Quitting before installation finishes leaves no completed
+directory. Ordinary guest writes such as progress updates stay in memory.
+
 ## Default Key Mappings
 
 The keyboard and mouse are the primary PC input and work the same way as in

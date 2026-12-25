@@ -3,6 +3,9 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+mod install;
+use install::InstallExport;
+
 /// CoolBar system files the firmware treats as always-present: opening one
 /// for read materialises an empty file instead of failing, so boot code that
 /// expects to find (or create) its record store keeps going.
@@ -38,6 +41,7 @@ pub(crate) struct VirtualFileSystem {
     /// Paths the guest deleted. Host sidecars still exist on disk, so the
     /// companion fallback must not resurrect a file after a guest delete.
     deleted: BTreeSet<String>,
+    export: Option<InstallExport>,
 }
 
 impl Default for VirtualFileSystem {
@@ -50,6 +54,7 @@ impl Default for VirtualFileSystem {
             handles: vec![None; 16],
             host_files: HashMap::new(),
             deleted: BTreeSet::new(),
+            export: None,
         }
     }
 }
@@ -63,6 +68,11 @@ impl VirtualFileSystem {
         self.host_files.clear();
         let Some(dir) = dir else {
             return;
+        };
+        let dir = if dir.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            dir
         };
         // EmulatorJS unpacks the content and its companion archive into the
         // wasm filesystem root, which also holds the runtime's own virtual
@@ -93,6 +103,7 @@ impl VirtualFileSystem {
                 };
                 if file_type.is_dir() {
                     if recurse {
+                        self.directories.insert(rel.to_lowercase());
                         stack.push((entry.path(), PathBuf::from(&rel)));
                     }
                 } else {
@@ -116,8 +127,8 @@ impl VirtualFileSystem {
         std::fs::read(host).ok()
     }
 
-    pub(crate) fn open(&mut self, path: &str, mode: &str, flags: u32) -> i32 {
-        let Some(path) = normalize_path(path) else {
+    pub(crate) fn open(&mut self, original: &str, mode: &str, flags: u32) -> i32 {
+        let Some(path) = normalize_path(original) else {
             return -1;
         };
         let mode = if mode.is_empty() {
@@ -151,6 +162,9 @@ impl VirtualFileSystem {
             self.files.insert(path.clone(), Vec::new());
         }
         if mode.starts_with('w') {
+            if let Some(export) = &mut self.export {
+                export.track(original, &path);
+            }
             self.files.insert(path.clone(), Vec::new());
             self.deleted.remove(&path);
         } else if writable {

@@ -249,8 +249,10 @@ fn main() -> Result<()> {
     let mut boot_result = Ok(());
     if let Some(path) = &cli.load_state {
         machine = load_machine_state(&archive, path)?;
+        machine.mount_companions(&archive);
     } else {
         machine = CoolbarMachine::new(&archive).context("failed to create CBE machine")?;
+        machine.enable_install_export(&archive);
         boot_result = machine.boot(cli.instruction_limit);
     }
     machine.set_volume(cli.volume);

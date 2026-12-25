@@ -481,7 +481,8 @@ pub extern "C" fn retro_run() {
 
 fn load_machine(path: &Path) -> anyhow::Result<(CbeArchive, CoolbarMachine)> {
     let archive = CbeArchive::load(path)?;
-    let machine = CoolbarMachine::new(&archive)?;
+    let mut machine = CoolbarMachine::new(&archive)?;
+    machine.enable_install_export(&archive);
     Ok((archive, machine))
 }
 
@@ -1064,7 +1065,8 @@ pub extern "C" fn retro_unserialize(data: *const c_void, size: usize) -> bool {
             return false;
         };
         match decode_machine(payload, emulator.content_crc32) {
-            Ok(machine) => {
+            Ok(mut machine) => {
+                machine.mount_companions(&emulator.archive);
                 emulator.machine = machine;
                 emulator.stopped = false;
                 // apply_core_options re-resolves the display orientation: it is

@@ -37,8 +37,9 @@ signatures and configuration keys are not supported.
   packed-rectangle collision detection
 - **Scene scripts** — supported XSE 0.8 region events run through the game's
   own handlers for dialogue and quest updates
-- **Guest filesystem** — sandboxed in-memory files used by CBE installers and
-  file-backed resource packages
+- **Guest filesystem** — native frontends automatically export supported
+  [resource installations](docs/Standalone-Emulator.md#automatic-resource-installation)
+  beside the CBE for faster launches. Other guest writes stay in memory.
 - **Offline startup** — servers are treated as unavailable: continuation timers
   used after offline channel/HTTP POST errors advance without retry waits so supported
   applications can enter local menus; online content and paid gameplay

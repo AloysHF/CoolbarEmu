@@ -39,6 +39,11 @@ frontend can display the core metadata and supported features.
 2. Select **Load Content**.
 3. Choose a `.CBE` file.
 
+The native core automatically exports supported resource installations beside
+the CBE after the first installation completes. Keep that directory with the
+game. Existing directories remain untouched. Read-only locations fall back to
+in-memory installation. See [automatic resource installation](Standalone-Emulator.md#automatic-resource-installation).
+
 ## Supported Features
 
 New save states use format version 4 and preserve scene script state. The core

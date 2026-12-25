@@ -489,7 +489,23 @@ supplied image, honoring byte length and register/stack coordinates.
 
 Read-only companion-resource lookup prefers an exact relative path, then permits
 one leading firmware-root directory to be omitted. It preserves the remaining
-path and rejects parent traversal; guest writes remain in virtual memory.
+path and rejects traversal above the virtual root. Directory queries also see
+the indexed companion directories. Restoring a snapshot reattaches the content
+directory for read access.
+
+Native standalone and libretro frontends enable an installation export on
+fresh boot. Other core callers keep a memory-only filesystem by default.
+The exporter matches a complete set of named package entries or flat packages
+inside type-10 streams against files written in one guest directory. It checks
+length-prefixed payloads against the archive, bounds oversized final entries,
+and recognizes XSE streams installed as CBM modules or DSH tables. A small
+extensionless installation record written after the assets triggers the check.
+The last active screen's destroy callback runs before publication so that
+the installer can commit its version. The exporter waits for writable handles
+to close and callbacks to finish, then stages files in a new sibling directory
+and renames it into place. It skips existing destinations and leaves ordinary
+guest writes in memory. An export error does not stop emulation.
+
 The Emscripten build treats the wasm filesystem root as flat and indexes only
 its direct files, because EmulatorJS extracts the content and its companion
 archive there alongside the runtime's own virtual directories.

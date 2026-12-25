@@ -268,6 +268,11 @@ impl CoolbarMachine {
                         true
                     })
                     .unwrap_or(false);
+                // A popped root screen can commit installation state in its
+                // destructor. Capture its context before removing the mapping.
+                if removed && self.active_screen == screen && self.screen_stack.is_empty() {
+                    self.queue_screen_destroy(screen, 0);
+                }
                 if !self.screen_stack.contains(&screen) {
                     self.screen_contexts.remove(&screen);
                 }
@@ -407,6 +412,26 @@ mod tests {
 
         assert_eq!(machine.screen_stack, [screen]);
         assert_eq!(machine.pending_screen, screen);
+        assert!(machine.pending_callbacks.is_empty());
+    }
+
+    #[test]
+    fn removing_the_last_active_screen_finalizes_it_once_with_its_context() {
+        let mut machine = CoolbarMachine::new_blank_for_tests();
+        let screen = machine.allocate(0x40);
+        machine.memory.w32(screen + 4, 0x1235);
+        machine.screen_contexts.insert(screen, 0x5678);
+        machine.screen_stack.push(screen);
+        machine.active_screen = screen;
+        machine.pending_screen = screen;
+        for _ in 0..2 {
+            machine.set_user_register(0, screen);
+            machine.handle_screen_service(6);
+        }
+        assert_eq!(
+            machine.pending_callbacks.pop_front(),
+            Some((0x1235, vec![0x5678], "screenDestroy"))
+        );
         assert!(machine.pending_callbacks.is_empty());
     }
 

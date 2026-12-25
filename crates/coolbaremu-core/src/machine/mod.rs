@@ -1083,8 +1083,21 @@ impl CoolbarMachine {
         machine.effective_orientation = orientation_for_archive(archive.bytes());
         // Sidecar files shipped next to the CBE (pay kernels, save records,
         // update data) stand in for the device filesystem.
-        machine.virtual_fs.set_host_dir(archive.path().parent());
+        machine.mount_companions(archive);
         Ok(machine)
+    }
+
+    /// Reattach read-only companion files after restoring a snapshot.
+    pub fn mount_companions(&mut self, archive: &CbeArchive) {
+        self.virtual_fs.set_host_dir(archive.path().parent());
+    }
+
+    /// Allow a native frontend to publish complete resource installs next to the CBE.
+    pub fn enable_install_export(&mut self, archive: &CbeArchive) {
+        if !cfg!(target_os = "emscripten") {
+            self.virtual_fs
+                .enable_export(archive.path(), &self.resource_packages);
+        }
     }
 
     fn initialize_tables(&mut self) {
@@ -1321,6 +1334,9 @@ impl CoolbarMachine {
         let volume = self.audio.volume();
         let auto_bgm = self.auto_bgm;
         let mut rebuilt = CoolbarMachine::new(archive)?;
+        if self.virtual_fs.export_enabled() {
+            rebuilt.enable_install_export(archive);
+        }
         rebuilt.audio.set_volume(volume);
         rebuilt.auto_bgm = auto_bgm;
         rebuilt.boot(instruction_limit)?;
@@ -1465,6 +1481,10 @@ impl CoolbarMachine {
         let result = self.run_frame_inner(instruction_limit);
         self.observe_display_scanline(None);
         self.finish_display_discovery();
+        if result.is_ok() && self.state == MachineState::Ready && self.pending_callbacks.is_empty()
+        {
+            self.virtual_fs.finish_install();
+        }
         result
     }
 
@@ -3478,9 +3498,16 @@ mod tests {
         let game_path = std::path::PathBuf::from(game_dir).join("僵尸先生.CBE");
         assert!(game_path.is_file(), "missing {}", game_path.display());
 
-        let archive = CbeArchive::load(&game_path).unwrap();
+        // Never publish test output into the user's collection.
+        let root = std::env::temp_dir().join(format!("coolbar-reinstall-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let copy = root.join("game.CBE");
+        std::fs::copy(game_path, &copy).unwrap();
+        let archive = CbeArchive::load(&copy).unwrap();
         let mut machine = CoolbarMachine::new(&archive).unwrap();
+        machine.enable_install_export(&archive);
         machine.boot(crate::DEFAULT_INSTRUCTION_LIMIT).unwrap();
+        machine.run_frame(crate::DEFAULT_INSTRUCTION_LIMIT).unwrap();
         machine.run_frame(crate::DEFAULT_INSTRUCTION_LIMIT).unwrap();
         let installer_screen = machine.active_screen();
         for _ in 0..330 {
@@ -3494,6 +3521,8 @@ mod tests {
             Some(324),
             "installer wrote a resource with the wrong boundary"
         );
+        let installed = root.join("PlantsZombies");
+        assert!(!installed.exists());
         for _ in 0..50 {
             machine.run_frame(crate::DEFAULT_INSTRUCTION_LIMIT).unwrap();
         }
@@ -3516,6 +3545,24 @@ mod tests {
                 > 3,
             "game screen did not render its resources"
         );
+        assert_eq!(std::fs::read_dir(&installed).unwrap().count(), 341);
+        let game_screen = machine.active_screen();
+        machine
+            .reset(&archive, crate::DEFAULT_INSTRUCTION_LIMIT)
+            .unwrap();
+        for _ in 0..5 {
+            machine.run_frame(crate::DEFAULT_INSTRUCTION_LIMIT).unwrap();
+        }
+        assert_eq!(machine.active_screen(), game_screen);
+        assert!(machine
+            .virtual_fs
+            .file("PlantsZombies/title1.gif")
+            .is_some());
+        assert!(machine
+            .virtual_fs
+            .file("PlantsZombies/bwandou_zidan.actor")
+            .is_none());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
