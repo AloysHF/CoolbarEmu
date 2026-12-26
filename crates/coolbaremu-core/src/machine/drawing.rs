@@ -1398,7 +1398,9 @@ impl CoolbarMachine {
                 let result = if index == 49 && self.is_image_id_call(source, output) {
                     self.create_image_from_data_package(source, output, self.register(2))
                 } else {
-                    self.create_image_from_stream(source, output)
+                    // The LCD stream ABI exposes type-1 pixels directly even
+                    // when the pointer aliases a mapped archive resource.
+                    self.decode_guest_image_stream(source, output)
                 };
                 self.set_result(result);
             }
@@ -1435,29 +1437,36 @@ impl CoolbarMachine {
         if source == 0 {
             return 0;
         }
-        let Some(resource_index) = self
+        if let Some(index) = self
             .resource_data
             .iter()
             .position(|pointer| *pointer == source)
-        else {
-            let Some(region) = self.memory.region(source, 1) else {
-                return 0;
-            };
-            let offset = (source - region.base) as usize;
-            // Guest file loaders also use static buffers outside the host heap.
-            let available = region.data.len() - offset;
-            let size = self
-                .allocation_size(source)
-                .map_or(available, |size| size as usize)
-                .min(available)
-                .min(HEAP_SIZE);
-            let resource = region.data[offset..offset + size].to_vec();
-            // Type-1 GIF streams expose RGB565 directly. Guest blitters read
-            // from the first word and skip zero as a transparent color key.
-            let raw_gif = resource.first() == Some(&1);
-            return self.create_image_from_bytes(&resource, "guest stream", output, raw_gif);
+        {
+            return self.create_image_from_resource_index(index, output);
+        }
+        self.decode_guest_image_stream(source, output)
+    }
+
+    fn decode_guest_image_stream(&mut self, source: u32, output: u32) -> u32 {
+        if source == 0 {
+            return 0;
+        }
+        let Some(region) = self.memory.region(source, 1) else {
+            return 0;
         };
-        self.create_image_from_resource_index(resource_index, output)
+        let offset = (source - region.base) as usize;
+        // Guest file loaders also use static buffers outside the host heap.
+        let available = region.data.len() - offset;
+        let size = self
+            .allocation_size(source)
+            .map_or(available, |size| size as usize)
+            .min(available)
+            .min(HEAP_SIZE);
+        let resource = region.data[offset..offset + size].to_vec();
+        // Type-1 GIF streams expose RGB565 directly. Guest blitters read
+        // from the first word and skip zero as a transparent color key.
+        let raw_gif = resource.first() == Some(&1);
+        self.create_image_from_bytes(&resource, "guest stream", output, raw_gif)
     }
 
     pub(crate) fn create_image_from_resource_index(
@@ -3266,18 +3275,51 @@ mod alpha_storage_tests {
         machine
     }
 
+    // 3×2 with red, transparent green, and opaque black in the first row.
+    const KEYED_GIF: &[u8] = &[
+        0x01, 0, 0, 0, 0x2d, 0x81, 0, 0, 0xf8, 0, 0x07, 0xe0, 0, 0, 0, 0, 0x21, 0xf9, 0x04, 1, 0,
+        0, 1, 0, 0x2c, 0, 0, 0, 0, 3, 0, 2, 0, 0, 8, 8, 0, 1, 4, 0x10, 0x20, 0x40, 0x60, 0x40, 0,
+        0x3b,
+    ];
+
+    #[test]
+    fn lcd_mapped_gif_exposes_raw_pixels_by_pointer_and_alpha_by_id() {
+        let mut machine = image_machine(false, false);
+        machine.resources.push(crate::machine::HostResource {
+            name: "sprite.gif".into(),
+            data: KEYED_GIF.to_vec(),
+        });
+        let package = machine.allocate(96);
+        machine.load_main_resource_package(package);
+        let source = machine.resource_data[0];
+        let output = machine.allocate(12);
+        machine.set_user_register(0, source);
+        machine.set_user_register(1, output);
+        machine.handle_lcd_service(49);
+        let pixels = machine.memory.r32(output);
+        assert_eq!(machine.memory.r16(pixels), 0xf800);
+        assert_eq!(machine.memory.r16(pixels + 2), 0);
+        assert_eq!(machine.memory.r16(pixels + 10), 0xf800);
+        assert_eq!(machine.memory.r8(output + 8), 1);
+
+        machine.set_user_register(0, 0);
+        machine.set_user_register(1, package);
+        machine.set_user_register(2, output);
+        machine.handle_lcd_service(49);
+        let pixels = machine.memory.r32(output);
+        assert_eq!(machine.memory.r8(output + 8), IMAGE_ALPHA_BYTE_KIND);
+        assert_eq!(
+            machine.memory.r16(pixels + image_codec_name_bytes()),
+            0xf800
+        );
+    }
+
     #[test]
     fn gif_stream_exposes_rgb565_rows_and_preserves_the_transparency_mask() {
-        // 3×2 with red, transparent green, and opaque black in the first row.
-        let gif = [
-            0x01, 0, 0, 0, 0x2d, 0x81, 0, 0, 0xf8, 0, 0x07, 0xe0, 0, 0, 0, 0, 0x21, 0xf9, 0x04, 1,
-            0, 0, 1, 0, 0x2c, 0, 0, 0, 0, 3, 0, 2, 0, 0, 8, 8, 0, 1, 4, 0x10, 0x20, 0x40, 0x60,
-            0x40, 0, 0x3b,
-        ];
         for big_endian in [false, true] {
             let mut machine = image_machine(false, big_endian);
-            let source = machine.allocate(gif.len() as u32);
-            machine.memory.write_bytes(source, &gif);
+            let source = machine.allocate(KEYED_GIF.len() as u32);
+            machine.memory.write_bytes(source, KEYED_GIF);
             let output = machine.allocate(12);
             let image = machine.create_image_from_stream(source, output);
             assert_eq!(image, output);

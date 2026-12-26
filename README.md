@@ -52,8 +52,9 @@ signatures and configuration keys are not supported.
 - **Login fields** — basic numeric account/password controls with focus,
   password masking and save-state preservation; online authentication is not implemented
 - **Graphics rendering** — RGB565 framebuffer with GIF and PNG image reconstruction
-  and format-specific palette byte order. GIF streams expose RGB565 rows
-  directly, and sprite blitters can use per-pixel alpha. Full-screen images
+  and format-specific palette byte order. LCD GIF streams expose RGB565 rows
+  directly, including when the game passes a pointer into a resource package.
+  Sprite blitters can use per-pixel alpha. Full-screen images
   keep compact persistent transparency masks;
   firmware PNG transparency survives guest
   RGB565 image transforms; picture-library numeric glyphs support HUD

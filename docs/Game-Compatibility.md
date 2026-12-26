@@ -41,8 +41,8 @@ never provide the original server's content or a real carrier payment.
 | B | 74 | 74 | 0 | 0 |
 | C | 48 | 48 | 0 | 0 |
 
-Across the corpus, 57 titles are verified playable and 50 more are verified
-interactive at menu/UI level. Another 105 render their startup screens with
+Across the corpus, 57 titles are verified playable and 51 more are verified
+interactive at menu/UI level. Another 104 render their startup screens with
 interaction not yet verified. 20 online titles are blocked because their only
 entry path is a retired Coolbar service, 10 fail during startup, and 3 carry
 defects in the game data itself that cannot be repaired on the emulator side
@@ -192,7 +192,7 @@ orientation.
 | 3 | `B/万年历.CBE` | 240×400 | <img src="images/B/万年历.png" width="120" alt="万年历 idle frame"> | No known requirement | Boots only | Idle frame captured; interaction/gameplay unverified |
 | 4 | `B/三国群殴传.CBE` | 400×240 | <img src="images/B/三国群殴传.png" width="120" alt="三国群殴传 idle frame"> | No known requirement | Playable | Title → world map → briefing → tutorial-covered battle; a tile tap opens the unit panel, a purchased unit is placed with gold deducted, and the wave counter runs with combat underway; the pause menu and the confirm-to-title exit verified. The empty briefing box and grey portraits are shipped content (issue #166) |
 | 5 | `B/世纪佳缘.CBE` | 240×400 | <img src="images/B/世纪佳缘.png" width="120" alt="世纪佳缘 idle frame"> | Required | Boots only | Idle frame captured; interaction/gameplay unverified |
-| 6 | `B/众神之战.CBE` | 240×400 | <img src="images/B/众神之战.png" width="120" alt="众神之战 idle frame"> | No known requirement | Boots only | Idle frame captured; interaction/gameplay unverified |
+| 6 | `B/众神之战.CBE` | 240×400 | <img src="images/B/众神之战.png" width="120" alt="众神之战 opening caption"> | No known requirement | Partial | Opening captions render in full. The intro finishes automatically or via 跳过. The right arrow switches from 新的游戏 to 读取进度. Gameplay unverified |
 | 7 | `B/僵尸先生.CBE` | 400×240 | <img src="images/B/僵尸先生.png" width="120" alt="僵尸先生 first battle tutorial"> | No known requirement | Partial | After installation, relaunch skips unpacking when the exported PlantsZombies directory is present. New Game opens the lawn tutorial. Tapping the sunflower card and lawn plants a sunflower and spends 50 sun. Plants, advancing zombies, seed cards and the progress bar render correctly. Level completion remains unverified (issue #167) |
 | 8 | `B/割绳子.CBE` | 240×400 | <img src="images/B/割绳子.png" width="120" alt="割绳子 idle frame"> | No known requirement | Playable | Click 开始, then 糖果盒子 to select level 1-1. A mouse drag cuts the rope and earns three stars. 下一关 opens 1-2 and the in-game menu responds (issue #168) |
 | 9 | `B/割绳子冬季版.CBE` | 240×400 | <img src="images/B/割绳子冬季版.png" width="120" alt="割绳子冬季版 idle frame"> | No known requirement | Playable | Two rope cuts feed the candy into Om Nom; the 精彩! settlement with the new-record stamp and the menu respond (issue #169) |
