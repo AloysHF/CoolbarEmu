@@ -4,6 +4,35 @@ This guide covers installing and running the standalone `coolbaremu` binary,
 loading games, keyboard/mouse and physical gamepad controls, the virtual
 phone keypad, headless mode, and all command-line options.
 
+## Input Modes Overview
+
+Games expect a phone keypad and a touchscreen. CoolbarEmu offers four input
+modes, supported by both the standalone app and the RetroArch core:
+
+| Input mode | Standalone | RetroArch core |
+| --- | --- | --- |
+| Touch | ✅ mouse clicks act as touch (touchscreen taps arrive as clicks) | ✅ touchscreen and mouse via the pointer device |
+| Keyboard + mouse | ✅ full phone keypad | ✅ full phone keypad (enable Game Focus, Scroll Lock) |
+| Virtual keypad | ✅ `--virtual-keypad` | ✅ `Virtual Phone Keypad` core option |
+| Gamepad | ✅ | ✅ identical RetroPad mapping |
+
+Touch is the natural fit for these touchscreen titles. Mouse clicks act as touch
+on both frontends; in RetroArch, enable **Game Focus** (Scroll Lock) first so
+keys reach the core instead of RetroArch hotkeys. The virtual keypad is off by
+default and wraps the game with a clickable phone keypad (a 3×7 dock below in
+portrait, two 3×4 side rails in landscape); taps on it never leak through as
+guest touches. Gamepad uses one RetroPad-compatible mapping shared by both
+frontends: Start confirms, A/B are the left/right soft keys, X/Y are `*`/`#`,
+and holding **L3** engages the number layer (directions 1–4, face buttons 5–8,
+Start 9, L 0).
+
+Details: [Default Key Mappings](#default-key-mappings),
+[Physical Gamepads](#physical-gamepads), [Virtual Keypad](#virtual-keypad),
+and in the RetroArch guide [Touch Input](RetroArch-Core.md#touch-input),
+[Keyboard Input](RetroArch-Core.md#keyboard-input),
+[Virtual Keypad](RetroArch-Core.md#virtual-keypad),
+[RetroPad Button Mapping](RetroArch-Core.md#retropad-button-mapping).
+
 ## Supported Platforms
 
 | Platform | Architecture | Status |
