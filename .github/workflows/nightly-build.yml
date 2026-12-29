@@ -5,14 +5,14 @@ name: Nightly Build
 # latest from master without waiting for a tagged version.
 #
 # Triggers:
-#   - Cron at 20:30 UTC (04:30 Beijing) every day, skipped when the current
+#   - Cron at 17:00 UTC (01:00 Beijing) every day, skipped when the current
 #     master HEAD already has a successful push-triggered run within 24h.
 #   - Manual workflow_dispatch (always runs, as a fallback).
 #   - Every push to master (so the rolling release always reflects HEAD).
 
 on:
   schedule:
-    - cron: "30 20 * * *"
+    - cron: "0 17 * * *"
   workflow_dispatch:
   push:
     branches: [master]
@@ -75,12 +75,6 @@ jobs:
             target: i686-unknown-linux-gnu
             artifact: coolbaremu-linux-i686
             libretro_only: true
-          - platform: macos-latest
-            target: x86_64-apple-darwin
-            artifact: coolbaremu-macos-x86_64
-          - platform: macos-latest
-            target: aarch64-apple-darwin
-            artifact: coolbaremu-macos-aarch64
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
             artifact: coolbaremu-windows-x86_64
@@ -150,7 +144,7 @@ jobs:
               break
             fi
           done
-          cp crates/coolbaremu-libretro/coolbaremu_libretro.info "$out/coolbaremu_libretro.info" 2>/dev/null || true
+          cp crates/coolbaremu-libretro/coolbaremu_libretro.info "$out/"
           ls -la "$out"
 
       - name: Package libretro (Unix)
@@ -253,7 +247,7 @@ jobs:
                "$out/coolbaremu_libretro_android.so"
           done
           cp crates/coolbaremu-libretro/coolbaremu_libretro.info \
-             libretro/coolbaremu-android/coolbaremu_libretro.info 2>/dev/null || true
+             libretro/coolbaremu-android/coolbaremu_libretro.info
           cp crates/coolbaremu-libretro/android.json \
              libretro/coolbaremu-android/android.json
           ls -laR libretro/coolbaremu-android
@@ -272,8 +266,8 @@ jobs:
           path: coolbaremu-android-libretro.tar.gz
           retention-days: 7
 
-  build-ios:
-    name: Build libretro (iOS)
+  build-macos:
+    name: Build (macOS + iOS)
     needs: precheck
     if: needs.precheck.outputs.should_run == 'true'
     runs-on: macos-latest
@@ -284,12 +278,60 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios,x86_64-apple-ios,aarch64-apple-ios-sim
+          targets: x86_64-apple-darwin,aarch64-apple-darwin,aarch64-apple-ios,x86_64-apple-ios,aarch64-apple-ios-sim
 
       - name: Cache Rust artifacts
         uses: swatinem/rust-cache@v2
         with:
-          key: nightly-ios
+          key: nightly-macos
+
+      # macOS desktop (x86_64 + aarch64) shares this single runner with the
+      # iOS core: GitHub-hosted macOS jobs have a small per-account concurrency
+      # cap, so one run must not fan out three separate macOS jobs.
+      - name: Build standalone (x86_64-apple-darwin)
+        run: cargo build -p coolbaremu --release --target x86_64-apple-darwin
+
+      - name: Build standalone (aarch64-apple-darwin)
+        run: cargo build -p coolbaremu --release --target aarch64-apple-darwin
+
+      - name: Build libretro core (x86_64-apple-darwin)
+        run: cargo build -p coolbaremu-libretro --release --target x86_64-apple-darwin
+
+      - name: Build libretro core (aarch64-apple-darwin)
+        run: cargo build -p coolbaremu-libretro --release --target aarch64-apple-darwin
+
+      - name: Stage and package macOS artifacts
+        shell: bash
+        run: |
+          for pair in "x86_64-apple-darwin:coolbaremu-macos-x86_64" "aarch64-apple-darwin:coolbaremu-macos-aarch64"; do
+            target="${pair%%:*}"; artifact="${pair##*:}"
+            rel="target/$target/release"
+            out="libretro/$artifact"
+            mkdir -p "$out"
+            cp "$rel/libcoolbaremu.dylib" "$out/coolbaremu_libretro.dylib"
+            cp crates/coolbaremu-libretro/coolbaremu_libretro.info "$out/"
+            tar -C libretro -czf "$artifact-libretro.tar.gz" "$artifact"
+            tar -C "$rel" -czf "$artifact.tar.gz" coolbaremu
+          done
+          ls -la *.tar.gz
+
+      - name: Upload macOS artifact (x86_64)
+        uses: actions/upload-artifact@v7
+        with:
+          name: coolbaremu-macos-x86_64
+          path: |
+            coolbaremu-macos-x86_64.tar.gz
+            coolbaremu-macos-x86_64-libretro.tar.gz
+          retention-days: 7
+
+      - name: Upload macOS artifact (aarch64)
+        uses: actions/upload-artifact@v7
+        with:
+          name: coolbaremu-macos-aarch64
+          path: |
+            coolbaremu-macos-aarch64.tar.gz
+            coolbaremu-macos-aarch64-libretro.tar.gz
+          retention-days: 7
 
       - name: Build libretro core (arm64 for real devices)
         run: |
@@ -320,7 +362,7 @@ jobs:
              "$out/simulator/coolbaremu_libretro_ios.dylib"
 
           # Copy info file
-          cp crates/coolbaremu-libretro/coolbaremu_libretro.info "$out/" 2>/dev/null || true
+          cp crates/coolbaremu-libretro/coolbaremu_libretro.info "$out/"
           ls -laR "$out"
 
       - name: Package libretro (iOS)
@@ -389,7 +431,7 @@ jobs:
           out="libretro/coolbaremu-webos"
           mkdir -p "$out"
           cp "$core" "$out/coolbaremu_libretro.so"
-          cp crates/coolbaremu-libretro/coolbaremu_libretro.info "$out/" 2>/dev/null || true
+          cp crates/coolbaremu-libretro/coolbaremu_libretro.info "$out/"
           ls -la "$out"
 
       - name: Package libretro (webOS)
@@ -460,7 +502,7 @@ jobs:
           out="libretro/coolbaremu-linux-armhf"
           mkdir -p "$out"
           cp "$core" "$out/coolbaremu_libretro.so"
-          cp crates/coolbaremu-libretro/coolbaremu_libretro.info "$out/" 2>/dev/null || true
+          cp crates/coolbaremu-libretro/coolbaremu_libretro.info "$out/"
           ls -la "$out"
 
       - name: Package libretro (armhf)
@@ -824,7 +866,7 @@ jobs:
 
   release:
     name: Publish Nightly Release
-    needs: [precheck, build, build-android, build-ios, build-webos, build-armhf, build-switch2, build-switch1, build-vita, build-emulatorjs]
+    needs: [precheck, build, build-android, build-macos, build-webos, build-armhf, build-switch2, build-switch1, build-vita, build-emulatorjs]
     if: needs.precheck.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     steps:
