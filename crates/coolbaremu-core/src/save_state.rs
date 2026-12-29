@@ -59,7 +59,7 @@ fn encode_value<T: Serialize>(value: &T, content_crc32: u32, output: &mut [u8]) 
         bail!("save-state payload exceeds the decoded size limit");
     }
 
-    let payload = lz4_flex::compress(&decoded);
+    let payload = lz4_flex::block::compress(&decoded);
     if payload.len() > SERIALIZED_SIZE - HEADER_SIZE {
         bail!("save state exceeds the fixed serialization capacity");
     }
@@ -106,8 +106,8 @@ fn decode_payload(input: &[u8], expected_content_crc32: u32) -> Result<(u32, Vec
         bail!("save-state checksum mismatch");
     }
 
-    let decoded =
-        lz4_flex::decompress(payload, decoded_len).context("failed to decompress save state")?;
+    let decoded = lz4_flex::block::decompress(payload, decoded_len)
+        .context("failed to decompress save state")?;
     Ok((version, decoded))
 }
 
