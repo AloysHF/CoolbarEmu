@@ -1,5 +1,59 @@
 # Architecture
 
+## Naming and Save States
+
+CoolbarEmu (formerly NicaiEmu) uses the `coolbaremu` command, crates and
+libretro core identifiers. Save states use the `CBARSTAT` signature. Previous
+project names, save-state signatures and configuration keys are not supported.
+
+## Crate Structure
+
+```
+crates/
+├── coolbaremu-core/         # Platform-independent emulator engine (library)
+│   └── src/
+│       ├── lib.rs            # Crate root and public re-exports
+│       ├── cbe/              # CBE container parsing
+│       │   ├── mod.rs        # Archive and resource-type definitions
+│       │   ├── archive.rs    # Section/resource scanning and loading
+│       │   ├── sce.rs        # Scene resource decoder
+│       │   ├── map.rs        # Map resource decoder
+│       │   ├── actor.rs      # Actor resource decoder
+│       │   └── resource.rs   # Resource entry helpers
+│       ├── machine/          # Guest machine (CoolbarMachine)
+│       │   ├── mod.rs        # Executable parsing, boot, frame loop, input
+│       │   ├── memory.rs     # Sparse guest memory regions
+│       │   ├── packages.rs   # Guest resource package parsing
+│       │   ├── virtual_fs.rs # Sandboxed guest filesystem
+│       │   ├── cpu_bridge.rs # Execution loop and service dispatch
+│       │   ├── drawing.rs    # Framebuffer drawing, blits, and text
+│       │   └── services/     # Firmware service handlers by manager
+│       ├── audio_engine.rs   # WAV/MP3/MIDI decoding and mixing
+│       ├── image_decoder.rs  # CBE GIF and firmware PNG decoding
+│       ├── save_state.rs     # Versioned, checksummed save-state codec
+│       └── runtime.rs        # Scene-level HLE (crate-internal, experimental)
+├── coolbaremu/              # Standalone binary (→ coolbaremu)
+│   └── src/
+│       ├── main.rs           # Window loop, CLI, input, audio output
+│       └── standalone/       # Display scalers, key/gamepad mappers, window backend
+├── coolbaremu-tools/        # Archive analysis and headless diagnostics
+│   └── src/
+│       ├── bin/
+│       │   ├── cbe_boot.rs   # Headless boot tool
+│       │   ├── cbe_analyze.rs # Archive analysis tool
+│       │   └── cbe_disasm.rs # ARM/Thumb disassembly tool
+└── coolbaremu-libretro/     # Libretro cdylib/staticlib (→ coolbaremu_libretro.{dll,so,dylib}, .a for wasm)
+    ├── coolbaremu_libretro.info   # RetroArch core metadata
+    └── src/
+        ├── lib.rs               # crate root
+        └── libretro/
+            ├── api.rs           # Exported libretro functions
+            ├── callbacks.rs     # Callback management
+            ├── constants.rs     # libretro constants
+            ├── logger.rs        # Bridges the `log` crate to the frontend
+            └── types.rs         # libretro type definitions
+```
+
 Ordinary offline HTTP GET uses `(url, callback, handle_out)`: the third argument receives
 a unique request handle. The deferred callback receives `(0, 0, 0, 9)` rather than
 a fabricated application data packet. GET errors reach active screens as well as
