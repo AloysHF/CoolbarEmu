@@ -25,6 +25,45 @@ cargo build -p coolbaremu --release
 
 The binary is produced at `target/release/coolbaremu` (`.exe` on Windows).
 
+## GUI launcher
+
+Starting `coolbaremu` with **no arguments** opens a launcher window instead of
+printing a CLI error. It lets you pick a `.CBE` game file and the optional
+system directory, and spawns the same executable with explicit CLI arguments.
+Dropping a file sets the game, dropping a folder sets the system directory.
+
+The system directory is optional: it is scanned for the user orientation
+profile `coolbaremu/coolbaremu_orientation.csv` (see
+[Screen Orientation](#screen-orientation)). Leaving the field empty uses the
+CLI default `system` directory; a non-empty path that does not exist blocks
+launching until corrected.
+
+The launcher shows the equivalent command line (`coolbaremu.exe …`) live as
+you edit the form, with a copy button for pasting into a terminal. An optional
+extra-arguments field appends additional CLI flags (for example `--fullscreen`)
+to both the preview and the launched process. The `添加参数` list is generated
+from the real `coolbaremu` CLI definition, so every available option is listed
+with its Chinese description, value placeholder and default; clicking an entry
+inserts it. Typing `--` shows matching completions, and the field checks the
+input live: unknown options, missing values, options already set by the form
+(`--system-dir`), duplicates and stray positional arguments are reported and
+block launching until fixed.
+
+Passing **any** argument — including `--help`, `--version`, a game path, or a
+headless flag — bypasses the launcher and keeps the command-line behaviour
+described below. The launcher remembers the last system directory and recent
+games in the platform config directory (`%APPDATA%\coolbaremu` on Windows,
+`~/Library/Application Support/coolbaremu` on macOS,
+`$XDG_CONFIG_HOME/coolbaremu` or `~/.config/coolbaremu` on Linux). Child
+output goes to `%TEMP%\coolbaremu-last-launch.log` and its tail is shown if the
+emulator exits with an error. When started by double-click on Windows, the
+short-lived console window is hidden; a terminal you opened yourself stays
+open.
+
+The launcher UI lives in the shared [`emu-shell`](https://github.com/AloysHF/emu-shell)
+crate so future emulator projects can reuse the same shell instead of copying
+the window code.
+
 ## Synopsis
 
 ```text

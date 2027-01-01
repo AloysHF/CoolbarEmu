@@ -41,6 +41,9 @@ gilrs = "0.11"            # Physical gamepad polling (standalone)
 rodio = "0.23"            # Audio output (standalone)
 env_logger = "0.11"       # Log output to stderr (standalone)
 
+# Shared GUI launcher shell (see https://github.com/AloysHF/emu-shell)
+emu-shell = { git = "https://github.com/AloysHF/emu-shell", tag = "v0.2.0" }
+
 [profile.release]
 opt-level = 3
 lto = true

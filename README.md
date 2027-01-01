@@ -128,6 +128,12 @@ signatures and configuration keys are not supported.
 Download the latest binary from the
 [Releases](https://github.com/AloysHF/CoolbarEmu/releases) page and run:
 
+Running `coolbaremu` without any arguments opens a GUI launcher (pick a
+`.CBE` game file and optional system directory, or drag them in; preview and
+copy the equivalent command line, and add extra CLI arguments via a picker
+with completions and live validation). Passing any argument keeps the
+command-line behaviour below unchanged.
+
 ```bash
 coolbaremu path/to/game.CBE
 ```

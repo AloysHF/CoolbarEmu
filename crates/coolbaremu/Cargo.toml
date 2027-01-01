@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 coolbaremu-core.workspace = true
+emu-shell.workspace = true
 anyhow.workspace = true
 log.workspace = true
 clap.workspace = true
