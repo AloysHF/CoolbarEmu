@@ -1,5 +1,6 @@
 //! CoolbarEmu desktop frontend.
 
+mod launcher;
 mod standalone;
 
 use std::collections::VecDeque;
@@ -213,6 +214,16 @@ struct Cli {
 }
 
 fn main() -> Result<()> {
+    // Bare executable (for example a Windows double-click) opens the shared
+    // launcher instead of printing a CLI error into a console that vanishes.
+    // Any argument keeps the existing command-line behaviour unchanged.
+    if std::env::args_os().len() == 1 {
+        return launcher::run();
+    }
+    run_cli()
+}
+
+fn run_cli() -> Result<()> {
     let cli = Cli::parse();
     let log_level = if cli.verbose {
         log::LevelFilter::Debug
